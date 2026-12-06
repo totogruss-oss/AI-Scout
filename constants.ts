@@ -16,7 +16,7 @@ const link = (type: ExpertLinkType, url: string, label?: string): ExpertLink => 
 });
 
 /** Version der Kuratierung. Bei Erhöhung werden gespeicherte Listen einmalig angepasst. */
-export const CURATION_VERSION = 3;
+export const CURATION_VERSION = 4;
 
 /** In Kuratierung v2 entfernt: Goodfellow, Murati, Schmidhuber. */
 export const REMOVED_EXPERT_IDS: Record<number, string[]> = {
@@ -24,9 +24,10 @@ export const REMOVED_EXPERT_IDS: Record<number, string[]> = {
   3: ['20'], // Max Tegmark – Überschneidung mit Hinton/Bengio, Russell bleibt
 };
 
-/** In Kuratierung v2 neu: Mollick, Willison, Clark, Narayanan, Kapoor, Hirsch, Zweig. */
+/** In Kuratierung v2 neu: Mollick, Willison, Clark, Narayanan, Kapoor, Hirsch, Zweig. v4: Kokotajlo. */
 export const ADDED_EXPERT_IDS: Record<number, string[]> = {
   2: ['22', '23', '24', '25', '26', '27', '28'],
+  4: ['29'], // Daniel Kokotajlo
 };
 
 export const EXPERT_CATEGORIES: ExpertCategory[] = [
@@ -426,5 +427,35 @@ export const INITIAL_EXPERTS: Expert[] = [
     whyFollow: 'Erklärt verständlich, wo KI-Entscheidungen gesellschaftlich problematisch werden – stark verwertbar für GL und Medienbildung.',
     primaryChannels: ['Bücher', 'Vorträge', 'Interviews'],
     links: [],
+  },
+  {
+    id: '29',
+    name: 'Daniel Kokotajlo',
+    role: 'Executive Director AI Futures Project, Hauptautor „AI 2027"',
+    company: 'AI Futures Project',
+    category: 'Sicherheit & Governance',
+    topics: ['AI Forecasting', 'AI 2027', 'Automatisierte KI-Forschung', 'Whistleblowing & Transparenz'],
+    twitterHandle: '@DKokotajlo',
+    active: true,
+    wikidataId: 'Q75738671', wikipediaTitle: 'Daniel_Kokotajlo', wikipediaLang: 'en',
+    whyFollow: 'Liefert die konkretesten, überprüfbaren Zeitprognosen der Debatte („AI 2027") und korrigiert sie öffentlich – ehemaliger OpenAI-Insider, der für sein Recht auf Kritik auf Firmenanteile verzichtet hat.',
+    currentFocus: 'Prognosemodell (AI Futures Model) für die Stufenleiter „automatisierter Programmierer → automatisierte KI-Forschung → Superintelligenz"; Folgeszenario „AI 2040".',
+    positions: 'Lex Fridman Podcast (Ausschnitt vom 02.12.2026): Median für den „automatisierten Programmierer" November 2027, für vollständig automatisierte KI-Forschung Dezember 2028 (ca. 50 % bis Ende 2028). In OpenAI und Anthropic steuern Forschende heute schon Schwärme von KI-Agenten. Er warnt zugleich vor einer „AI company psychosis": Labore könnten sich von schmeichelnden Modellen ihren eigenen Fortschritt schönreden lassen.',
+    milestones: [
+      { year: '2021', text: 'Essay „What 2026 Looks Like" – frühe, vielzitierte Prognose' },
+      { year: '2024', text: 'Verlässt OpenAI und lehnt die Verschwiegenheitsklausel ab; Mitunterzeichner des Aufrufs „Right to Warn"' },
+      { year: '2025', text: 'Veröffentlicht mit dem AI Futures Project das Szenario „AI 2027"' },
+    ],
+    keyWorks: ['AI 2027 (Szenario)', 'AI 2040 (Szenario)', 'What 2026 Looks Like (Essay, 2021)'],
+    primaryChannels: ['AI Futures Blog', 'X', 'Podcasts & Interviews'],
+    links: [
+      link('website', 'https://ai-2027.com', 'AI 2027'),
+      link('website', 'https://ai-2040.com', 'AI 2040'),
+      link('website', 'https://aifutures.org', 'AI Futures Project'),
+      link('blog', 'https://blog.aifutures.org', 'AI Futures Blog'),
+      link('website', 'https://aifuturesmodel.com', 'AI Futures Model (Prognosen)'),
+      link('x', 'https://x.com/dkokotajlo'),
+      link('podcast', 'https://www.youtube.com/watch?v=69lmLakvDdE', 'Lex Fridman Podcast (2026)'),
+    ],
   },
 ];
