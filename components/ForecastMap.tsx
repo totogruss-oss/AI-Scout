@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Check, Download, ExternalLink, ImageDown, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Check, Download, ExternalLink, ImageDown, Loader2, RefreshCw, Undo2, X } from 'lucide-react';
 import { Expert, ExpertForecast, ForecastSource, ForecastStatement, ForecastWatchInfo, Verification } from '../types';
 import { FORECASTS_AS_OF, RISK_DESCRIPTIONS, RISK_LABELS } from '../forecasts';
 import {
-  MAP, PlacedForecast, dateValue, deriveForecasts, formatSourceDate, placeForecasts, riskToY, yearToX,
+  MAP, PlacedForecast, dateValue, deriveForecasts, formatSourceDate, labelWidth, placeForecasts, riskToY, yearToX,
 } from '../services/forecastLayout';
 import { VerificationBadge } from './VerificationBadge';
+import { reviewWarnings } from '../services/forecastWatch';
 
 /** Farben angelehnt an ai-2027.com: Papierton, Tinte, ein grüner Akzent. */
 const C = {
@@ -55,9 +56,11 @@ interface ForecastMapProps {
   watch: ForecastWatchInfo;
   onRunWatch: () => void;
   onDecide: (ids: string[], status: 'bestaetigt' | 'verworfen') => void;
+  /** Holt übernommene Aussagen des Wächters zurück in den Eingang. */
+  onReopen: (ids: string[]) => void;
 }
 
-export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, watch, onRunWatch, onDecide }) => {
+export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, watch, onRunWatch, onDecide, onReopen }) => {
   const derived = useMemo(() => deriveForecasts(statements), [statements]);
   const placed = useMemo(() => placeForecasts(derived, experts), [derived, experts]);
   const [selectedId, setSelectedId] = useState<string | null>(() => placed.find(p => p.expert.id === '29')?.expert.id ?? placed[0]?.expert.id ?? null);
@@ -71,7 +74,14 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
     .filter(s => s.status === 'vorschlag' && expertById.has(s.expertId))
     .sort((a, b) => VERIFICATION_ORDER[a.verification ?? 'unbelegt'] - VERIFICATION_ORDER[b.verification ?? 'unbelegt'] || dateValue(b.date) - dateValue(a.date)),
   [statements, expertById]);
-  const backedProposalIds = proposals.filter(p => p.verification === 'belegt').map(p => p.id);
+  // Sammel-Übernahme nur für unauffällige Fälle: belegt, ohne Warnhinweis, Person schon auf der Karte.
+  // „Belegt" heißt nur, dass die Aussage existiert – nicht, dass Jahr und Stufe richtig gedeutet sind.
+  const safeProposalIds = proposals
+    .filter(p => p.verification === 'belegt' && reviewWarnings(p).length === 0 && forecastById.has(p.expertId))
+    .map(p => p.id);
+  // Bereits übernommene Aussagen, die nach heutigen Prüfregeln auffallen.
+  const flaggedAccepted = useMemo(() => statements
+    .filter(s => s.status === 'bestaetigt' && expertById.has(s.expertId) && reviewWarnings(s).length > 0), [statements, expertById]);
 
   const activeId = hoverId ?? selectedId;
   const active = placed.find(p => p.expert.id === activeId);
@@ -155,14 +165,18 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
         opacity={p.forecast.stale && !isActive ? 0.4 : 1}
       >
         {/* Unsichtbare, größere Trefferfläche */}
-        <rect x={p.x - 12} y={p.y - 12} width={p.label.length * 7.4 + 30} height={24} fill="transparent" />
+        <rect x={p.x - 10} y={p.y - 10} width={20} height={20} fill="transparent" />
+        <rect
+          x={p.labelAnchor === 'start' ? p.labelX - 2 : p.labelX - labelWidth(p.label) - 2}
+          y={p.labelY - 12} width={labelWidth(p.label) + 4} height={16} fill="transparent"
+        />
         {isActive && <circle cx={p.x} cy={p.y} r={12} fill="none" stroke={C.accent} strokeWidth={1} opacity={0.5} />}
         <circle
           cx={p.x} cy={p.y} r={6}
           fill={p.riskBacked ? color : C.paper}
           stroke={color} strokeWidth={2}
         />
-        <text x={p.x + (isActive ? 16 : 12)} y={p.y + 4} fontFamily={MONO} fontSize={12} fill={color} fontWeight={isActive ? 600 : 400} stroke={C.paper} strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">
+        <text x={p.labelX + (isActive && p.labelY === p.y + 4 ? (p.labelAnchor === 'start' ? 4 : -4) : 0)} y={p.labelY} textAnchor={p.labelAnchor} fontFamily={MONO} fontSize={12} fill={color} fontWeight={isActive ? 600 : 400} stroke={C.paper} strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">
           {p.label}
         </text>
       </g>
@@ -196,9 +210,13 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
             </p>
             {watch.error && !watch.running && <p className="text-xs text-red-700 mt-1">{watch.error}</p>}
           </div>
-          {backedProposalIds.length > 1 && (
-            <button onClick={() => onDecide(backedProposalIds, 'bestaetigt')} className="inline-flex items-center gap-1.5 text-xs font-mono border px-3 py-1.5 text-white hover:opacity-90" style={{ background: C.accent, borderColor: C.accent }}>
-              <Check className="w-3.5 h-3.5" /> Alle {backedProposalIds.length} belegten übernehmen
+          {safeProposalIds.length > 1 && (
+            <button
+              onClick={() => onDecide(safeProposalIds, 'bestaetigt')}
+              title="Nur Vorschläge, die belegt sind, keinen Warnhinweis haben und Personen betreffen, die schon auf der Karte stehen."
+              className="inline-flex items-center gap-1.5 text-xs font-mono border px-3 py-1.5 text-white hover:opacity-90" style={{ background: C.accent, borderColor: C.accent }}
+            >
+              <Check className="w-3.5 h-3.5" /> {safeProposalIds.length} unauffällige übernehmen
             </button>
           )}
           <button
@@ -210,6 +228,19 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
             Jetzt prüfen
           </button>
         </div>
+
+        {flaggedAccepted.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span className="flex-1 min-w-[220px]">
+              {flaggedAccepted.length} bereits übernommene {flaggedAccepted.length === 1 ? 'Aussage fällt' : 'Aussagen fallen'} nach den Prüfregeln auf
+              (z. B. Jahreszahl ohne Zeitangabe im Zitat). Bitte noch einmal ansehen.
+            </span>
+            <button onClick={() => onReopen(flaggedAccepted.map(s => s.id))} className="inline-flex items-center gap-1.5 text-xs font-mono border border-amber-700 px-3 py-1.5 hover:bg-amber-100">
+              <Undo2 className="w-3.5 h-3.5" /> Zurück in den Eingang
+            </button>
+          </div>
+        )}
 
         {proposals.length > 0 && (
           <ul className="space-y-3">
@@ -228,6 +259,9 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
                   {p.timeline && <p className="text-sm text-zinc-800"><span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500 mr-2">Zeitpunkt{p.year ? ` · ${p.year}` : ''}</span>{p.timeline}</p>}
                   {p.risk && <p className="text-sm text-zinc-800"><span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500 mr-2">Risiko · {RISK_LABELS[p.risk]}</span>{p.riskText}</p>}
                   {p.quote && <p className="editorial-text text-sm italic text-zinc-600">„{p.quote.replace(/^["„“]|["“”]$/g, '')}"</p>}
+                  {reviewWarnings(p).filter(w => !w.startsWith('Quelle nicht')).map(w => (
+                    <p key={w} className="flex items-start gap-1.5 text-xs text-amber-800"><AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" />{w}</p>
+                  ))}
                   <p className="font-mono text-[11px] text-zinc-600">
                     Karte: {describePosition(current)} → <span style={{ color: C.accent }}>{describePosition(next)}</span>
                   </p>
@@ -350,7 +384,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
                 <p className="editorial-text text-sm leading-relaxed text-zinc-800">{active.forecast.riskText}</p>
                 <p className="text-xs"><SourceLink source={active.forecast.riskSource} /></p>
               </div>
-              {activeHistory.length > 1 && (
+              {activeHistory.length > 0 && (
                 <div className="space-y-1.5 border-t border-zinc-200 pt-3">
                   <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">Verlauf</p>
                   <ol className="space-y-1.5">
@@ -358,6 +392,12 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
                       <li key={s.id} className="text-xs text-zinc-700 leading-snug">
                         <span className="font-mono text-zinc-500 mr-1.5">{formatSourceDate(s.date)}</span>
                         {s.year ? `${s.year}: ` : ''}{s.timeline ?? (s.risk ? `Risiko ${RISK_LABELS[s.risk]}` : '')}
+                        {reviewWarnings(s).length > 0 && <AlertTriangle className="inline w-3 h-3 ml-1 text-amber-700" aria-label="Warnhinweis" />}
+                        {s.origin === 'waechter' && (
+                          <button onClick={() => onReopen([s.id])} className="ml-1.5 inline-flex items-center gap-0.5 font-mono text-[10px] text-zinc-500 underline decoration-zinc-300 hover:text-zinc-900" title="Zurück in den Eingang">
+                            <Undo2 className="w-3 h-3" /> zurück
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ol>

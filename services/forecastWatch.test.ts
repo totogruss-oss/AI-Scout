@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Expert, ForecastStatement } from '../types';
 import { CURATED_FORECASTS, mergeCuratedForecasts } from '../forecasts';
 import { deriveForecasts } from './forecastLayout';
-import { buildWatchPrompt, normalizeUrl, processWatchResponse, setForecastStatus, sinceFor } from './forecastWatch';
+import { buildWatchPrompt, hasCatastropheReference, hasTimeReference, normalizeUrl, processWatchResponse, reopenForecasts, reviewWarnings, setForecastStatus, sinceFor } from './forecastWatch';
 import { GroundingInfo } from './reportPipeline';
 
 const today = new Date(2026, 11, 6);
@@ -60,6 +60,39 @@ describe('Prognose-Wächter', () => {
     expect(sinceFor('5', CURATED_FORECASTS, today).getMonth()).toBe(4); // Mai 2026
     expect(sinceFor('99', CURATED_FORECASTS, today).getFullYear()).toBe(2025);
     expect(buildWatchPrompt(batch, CURATED_FORECASTS, today)).toContain('computerworld.com');
+  });
+
+  it('verlangt ein Originalzitat und übernimmt ein Jahr nur, wenn das Zitat einen Zeitpunkt nennt', () => {
+    const noQuote = answer.replace('ZITAT: "two to three years"', 'ZITAT: keine');
+    expect(processWatchResponse(noQuote, undefined, batch, CURATED_FORECASTS, today).dropped.ohneZitat).toBe(1);
+    const vague = answer.replace('ZITAT: "two to three years"', 'ZITAT: "AI is transforming how we do science"');
+    const { proposals } = processWatchResponse(vague, undefined, batch, CURATED_FORECASTS, today);
+    expect(proposals[0].year).toBeUndefined();
+  });
+
+  it('erkennt Zeitpunkte und Katastrophenbezug in Zitaten', () => {
+    for (const t of ['by 2028', 'in the next five to ten years', 'in zwei bis drei Jahren', 'in einem Jahr', 'within this decade', 'AGI is already here', '3-5 years', 'AGI is still a decade away', 'within 18 months']) {
+      expect(hasTimeReference(t), t).toBe(true);
+    }
+    for (const t of ['AI is changing work right now', 'KI verändert die Schule', 'we need better models', 'KI ist schon heute überall im Alltag', 'a new model is here']) {
+      expect(hasTimeReference(t), t).toBe(false);
+    }
+    expect(hasCatastropheReference('a 25% chance things go really badly')).toBe(true);
+    expect(hasCatastropheReference('risk of human extinction')).toBe(true);
+    expect(hasCatastropheReference('KI gefährdet viele Arbeitsplätze')).toBe(false);
+  });
+
+  it('warnt bei Deutungen des Modells und holt übernommene Aussagen zurück in den Eingang', () => {
+    const accepted: ForecastStatement = {
+      id: 'w2', expertId: '14', date: '2026-11-01', status: 'bestaetigt', origin: 'waechter', year: 2026, risk: 4,
+      timeline: 'KI verändert die Arbeitswelt jetzt', riskText: 'Viele Jobs fallen weg', quote: 'AI will reshape every job',
+      source: { title: 'X', url: 'https://example.org/a', date: '2026-11-01' }, verification: 'belegt',
+    };
+    expect(reviewWarnings(accepted)).toHaveLength(2);
+    expect(reviewWarnings(CURATED_FORECASTS[0])).toEqual([]);
+    const reopened = reopenForecasts([...CURATED_FORECASTS, accepted], ['w2', CURATED_FORECASTS[0].id]);
+    expect(reopened.find(s => s.id === 'w2')!.status).toBe('vorschlag');
+    expect(reopened.find(s => s.id === CURATED_FORECASTS[0].id)!.status).toBe('bestaetigt');
   });
 
   it('erkennt Dubletten trotz Tracking-Parametern', () => {

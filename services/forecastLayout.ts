@@ -23,7 +23,51 @@ export interface PlacedForecast {
   label: string;
   /** Risikostufe belegt (gefüllter Punkt) oder eigene Einordnung (hohler Punkt). */
   riskBacked: boolean;
+  /** Position der Beschriftung (Grundlinie) und Ausrichtung. */
+  labelX: number;
+  labelY: number;
+  labelAnchor: 'start' | 'end';
 }
+
+/** Geschätzte Breite einer Beschriftung in Monospace 12px. */
+export const labelWidth = (text: string): number => text.length * 7.3;
+
+interface Box { x1: number; y1: number; x2: number; y2: number }
+const overlaps = (a: Box, b: Box) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+
+/**
+ * Verteilt die Beschriftungen so, dass sie weder einander noch fremde Punkte
+ * verdecken: rechts, links, darüber, darunter – die erste freie Stelle gewinnt.
+ * Findet sich keine, bleibt die Beschriftung rechts (lieber eng als unsichtbar).
+ */
+export const placeLabels = <T extends { x: number; y: number; label: string }>(points: T[]):
+  (T & { labelX: number; labelY: number; labelAnchor: 'start' | 'end' })[] => {
+  const dots: Box[] = points.map(p => ({ x1: p.x - 8, y1: p.y - 8, x2: p.x + 8, y2: p.y + 8 }));
+  const taken: Box[] = [];
+  // Von rechts nach links: rechte Punkte zuerst, damit Beschriftungen nach rechts frei bleiben.
+  const order = points.map((p, i) => i).sort((a, b) => points[b].x - points[a].x || points[a].y - points[b].y);
+  const result = new Array(points.length);
+  for (const i of order) {
+    const p = points[i];
+    const w = labelWidth(p.label);
+    const candidates: { labelX: number; labelY: number; labelAnchor: 'start' | 'end'; box: Box }[] = [
+      { labelX: p.x + 12, labelY: p.y + 4, labelAnchor: 'start', box: { x1: p.x + 10, y1: p.y - 8, x2: p.x + 14 + w, y2: p.y + 7 } },
+      { labelX: p.x - 12, labelY: p.y + 4, labelAnchor: 'end', box: { x1: p.x - 14 - w, y1: p.y - 8, x2: p.x - 10, y2: p.y + 7 } },
+      { labelX: p.x + 8, labelY: p.y - 11, labelAnchor: 'start', box: { x1: p.x + 6, y1: p.y - 23, x2: p.x + 10 + w, y2: p.y - 8 } },
+      { labelX: p.x + 8, labelY: p.y + 20, labelAnchor: 'start', box: { x1: p.x + 6, y1: p.y + 8, x2: p.x + 10 + w, y2: p.y + 23 } },
+      { labelX: p.x - 8, labelY: p.y - 11, labelAnchor: 'end', box: { x1: p.x - 10 - w, y1: p.y - 23, x2: p.x - 6, y2: p.y - 8 } },
+      { labelX: p.x - 8, labelY: p.y + 20, labelAnchor: 'end', box: { x1: p.x - 10 - w, y1: p.y + 8, x2: p.x - 6, y2: p.y + 23 } },
+    ];
+    const inBounds = (b: Box) => b.x1 >= MAP.plotLeft - 6 && b.x2 <= MAP.width - 4 && b.y1 >= MAP.top - 22 && b.y2 <= MAP.bottom + 12;
+    const free = candidates.find(c => inBounds(c.box)
+      && !taken.some(t => overlaps(t, c.box))
+      && !dots.some((d, j) => j !== i && overlaps(d, c.box)));
+    const chosen = free ?? candidates[0];
+    taken.push(chosen.box);
+    result[i] = { ...p, labelX: chosen.labelX, labelY: chosen.labelY, labelAnchor: chosen.labelAnchor };
+  }
+  return result;
+};
 
 export const yearToX = (year: number): number => {
   const clamped = Math.min(Math.max(year, MAP.firstYear), MAP.lastYear);
@@ -55,7 +99,7 @@ export const placeForecasts = (forecasts: ExpertForecast[], experts: Expert[]): 
   const yearSlots = new Map<string, number>();
   const bandStep = (MAP.bandRight - MAP.bandLeft - 20) / 3;
 
-  return present
+  const positioned = present
     .sort((a, b) => a.expert.name.localeCompare(b.expert.name, 'de'))
     .map(({ forecast, expert }) => {
       const baseY = riskToY(forecast.risk);
@@ -75,6 +119,7 @@ export const placeForecasts = (forecasts: ExpertForecast[], experts: Expert[]): 
       }
       return { forecast, expert, x, y, label: shortName(expert.name), riskBacked: !forecast.riskIsJudgement };
     });
+  return placeLabels(positioned);
 };
 
 /** Sortierbarer Zeitstempel für JJJJ-MM-TT oder JJJJ-MM (Monatsangaben zählen ab dem Monatsersten). */

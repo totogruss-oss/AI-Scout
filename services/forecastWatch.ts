@@ -15,6 +15,46 @@ import {
 import { RISK_DESCRIPTIONS, RISK_LABELS } from '../forecasts';
 import { dateValue } from './forecastLayout';
 
+// ---------------------------------------------------------------------------
+// Mechanische Prüfungen: Die Suche belegt nur, DASS etwas gesagt wurde. Ob das
+// Modell daraus das richtige Jahr und die richtige Stufe gemacht hat, prüft sie
+// nicht. Diese Regeln fangen die häufigsten Fehldeutungen ab.
+// ---------------------------------------------------------------------------
+
+const NUMBER_WORD = '(?:\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|a few|few|a couple of|couple of|ein(?:em|en|er)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|wenigen|paar)';
+const TIME_UNIT = '(?:years?|yrs?|jahr(?:e|en)?|decades?|jahrzehnten?|jahrzehnt|months?|monaten?)';
+const TIME_PATTERNS = [
+  /\b(?:19|20)\d{2}\b/,
+  new RegExp(`\\b${NUMBER_WORD}(?:\\s*(?:-|–|to|bis|or|oder)\\s*${NUMBER_WORD})?\\s+${TIME_UNIT}\\b`, 'i'),
+  /\b(?:this|next|the coming) (?:decade|year)\b|\b(?:dieses|nächstes|kommendes|im nächsten) (?:jahrzehnt|jahr)\b|end of the decade|ende des jahrzehnts/i,
+  /\b(?:agi|superintelligence|it) (?:is|has) already (?:here|arrived|been achieved)\b|\balready (?:here|achieved)\b|\b(?:agi|superintelligenz|sie|es) (?:ist )?(?:bereits|schon) (?:da|erreicht)\b/i,
+];
+
+/** Nennt der Text einen Zeitpunkt (Jahr, Zeitspanne, „dieses Jahrzehnt", „schon da")? */
+export const hasTimeReference = (text = ''): boolean => TIME_PATTERNS.some(r => r.test(text));
+
+const CATASTROPHE = /katastroph|catastroph|existen[tz]|extinct|aussterben|auslösch|doom|wipe (?:us |humanity )?out|kontrollverlust|loss of control|lose control|takeover|übernehmen die kontrolle|superintelligen|\d+\s*(?:%|percent|prozent)/i;
+
+/** Spricht der Text von Katastrophe, Kontrollverlust oder einer Wahrscheinlichkeit? */
+export const hasCatastropheReference = (text = ''): boolean => CATASTROPHE.test(text);
+
+/**
+ * Warnhinweise zu einer Aussage des Wächters. Leere Liste = unauffällig.
+ * Gilt für offene Vorschläge und für bereits übernommene Aussagen.
+ */
+export const reviewWarnings = (s: ForecastStatement): string[] => {
+  if (s.origin !== 'waechter') return [];
+  const warnings: string[] = [];
+  const quote = s.quote || '';
+  if (!quote) warnings.push('Kein Originalzitat – Angabe nicht nachprüfbar');
+  if (s.year !== undefined && quote && !hasTimeReference(quote)) warnings.push('Das Zitat nennt keinen Zeitpunkt – Jahreszahl ist eine Deutung des Modells');
+  if (s.risk !== undefined && s.risk >= 4 && !hasCatastropheReference(`${quote} ${s.riskText || ''}`)) {
+    warnings.push('Hohe Risikostufe, aber kein Bezug auf Katastrophe oder Kontrollverlust');
+  }
+  if (s.verification && s.verification !== 'belegt') warnings.push('Quelle nicht vollständig durch die Suche belegt');
+  return warnings;
+};
+
 /** Ohne bekannte Aussage wird so weit zurück gesucht. */
 export const WATCH_LOOKBACK_DAYS = 365;
 
@@ -61,18 +101,20 @@ export const buildWatchPrompt = (batch: ExpertBatch, statements: ForecastStateme
   return `Heute ist der ${toIsoDate(today)}.
 
 Suche mit der Websuche für jede der folgenden Personen einzeln ihre NEUESTE öffentliche Aussage
-(a) dazu, wann sie AGI, „powerful AI", Superintelligenz oder vollständig automatisierte KI-Forschung erwartet, und/oder
-(b) dazu, wie hoch sie das Risiko katastrophaler Folgen durch KI einschätzt.
+(a) dazu, WANN sie AGI, „powerful AI", Superintelligenz oder vollständig automatisierte KI-Forschung erwartet, und/oder
+(b) dazu, wie hoch sie das Risiko KATASTROPHALER Folgen durch KI einschätzt (Kontrollverlust, existenzielle Gefahr) – oder dass sie solche Szenarien ausdrücklich für abwegig hält.
+
+Das zählt NICHT: allgemeine Aussagen, dass KI Arbeit, Bildung oder Gesellschaft schon heute verändert; Sorgen um Arbeitsplätze, Datenschutz oder Prüfungen; Produktankündigungen. Äußert sich eine Person nicht ausdrücklich zu (a) oder (b), melde für sie KEINE FUNDE.
 
 ${lines.join('\n')}
 
 Regeln:
 - Höchstens 1 Fund pro Person: die neueste Aussage im genannten Zeitraum.
 - DATUM ist das Datum der Aussage (Interview, Beitrag), das du in der Quelle gesehen hast. Ohne sicheres Datum: weglassen.
-- JAHR: das Kalenderjahr, das sich aus der Aussage ergibt. Bei Spannen die Mitte (abgerundet). Relative Angaben („in fünf Jahren") rechnest du ab dem DATUM der Aussage um. Ergibt sich kein Jahr: keine.
+- JAHR: nur, wenn das ZITAT selbst einen Zeitpunkt nennt (Jahreszahl, „in fünf Jahren", „this decade"). Dann das Kalenderjahr, das sich daraus ergibt. Bei Spannen die Mitte (abgerundet). Relative Angaben („in fünf Jahren") rechnest du ab dem DATUM der Aussage um. Ergibt sich kein Jahr: keine.
 - RISIKOSTUFE nach dieser Skala, nur wenn die Person sich zum Risiko geäußert hat, sonst keine:
 ${riskScale}
-- ZITAT: ein kurzes Originalzitat aus der Quelle, das die Angabe stützt.
+- ZITAT: Pflicht. Ein kurzes wörtliches Originalzitat aus der Quelle, das Zeitpunkt bzw. Risiko ausdrücklich enthält. Ohne Zitat: keinen Fund melden.
 - Bevorzuge die Originalquelle (Interview, eigener Beitrag) vor Berichten Dritter.
 
 Gib jeden Fund exakt in diesem Format aus, ohne weitere Formatierung:
@@ -115,6 +157,7 @@ export interface WatchDrops {
   ausserhalbZeitraum: number;
   ohneAngabe: number;
   ohneQuelle: number;
+  ohneZitat: number;
   bekannt: number;
   nichtZuordenbar: number;
 }
@@ -125,7 +168,7 @@ export interface WatchBatchResult {
 }
 
 export const emptyWatchDrops = (): WatchDrops =>
-  ({ ohneDatum: 0, ausserhalbZeitraum: 0, ohneAngabe: 0, ohneQuelle: 0, bekannt: 0, nichtZuordenbar: 0 });
+  ({ ohneDatum: 0, ausserhalbZeitraum: 0, ohneAngabe: 0, ohneQuelle: 0, ohneZitat: 0, bekannt: 0, nichtZuordenbar: 0 });
 
 /** Liest die Antwort eines Suchlaufs und macht daraus geprüfte Vorschläge. */
 export const processWatchResponse = (
@@ -156,11 +199,15 @@ export const processWatchResponse = (
     const key = `${expert.id}|${normalizeUrl(url)}`;
     if (known.has(key)) { dropped.bekannt++; return; }
 
+    const quote = isEmpty(f.zitat || '') ? '' : stripMarkup(f.zitat);
+    if (!quote) { dropped.ohneZitat++; return; }
+
     const timeline = stripMarkup(f.zeitpunkt);
     const riskText = stripMarkup(f.risiko);
     const hasTimeline = !isEmpty(timeline);
     const yearRaw = Number((f.jahr || '').match(/\d{4}/)?.[0]);
-    const year = hasTimeline && yearRaw >= date.getFullYear() && yearRaw <= 2100 ? yearRaw : undefined;
+    // Eine Jahreszahl nur, wenn das Zitat selbst einen Zeitpunkt nennt – sonst ist sie eine Deutung des Modells.
+    const year = hasTimeline && hasTimeReference(quote) && yearRaw >= date.getFullYear() && yearRaw <= 2100 ? yearRaw : undefined;
     const levelRaw = Number((f.risikostufe || '').match(/[1-5]/)?.[0]);
     const risk = !isEmpty(riskText) && levelRaw >= 1 && levelRaw <= 5 ? (levelRaw as RiskLevel) : undefined;
     if (!hasTimeline && !risk) { dropped.ohneAngabe++; return; }
@@ -177,7 +224,7 @@ export const processWatchResponse = (
       timeline: hasTimeline ? timeline : undefined,
       risk,
       riskText: risk ? riskText : undefined,
-      quote: isEmpty(f.zitat || '') ? undefined : stripMarkup(f.zitat),
+      quote,
       source: { title: stripMarkup(f.quelle) || 'Quelle', url, date: dateIso },
       verification: classify(url, sources[index], grounding),
       foundAt: today.toISOString(),
@@ -185,6 +232,12 @@ export const processWatchResponse = (
   });
 
   return { proposals, dropped };
+};
+
+/** Holt bereits entschiedene Aussagen des Wächters zurück in den Eingang (kuratierte bleiben unberührt). */
+export const reopenForecasts = (statements: ForecastStatement[], ids: string[]): ForecastStatement[] => {
+  const wanted = new Set(ids);
+  return statements.map(s => (wanted.has(s.id) && s.origin === 'waechter' ? { ...s, status: 'vorschlag' as const } : s));
 };
 
 /** Übernimmt Vorschläge: Status wechselt, alles andere bleibt unverändert. */

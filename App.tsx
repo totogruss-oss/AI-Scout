@@ -6,7 +6,7 @@ import { FastScanView } from './components/FastScanView';
 import { ForecastMap } from './components/ForecastMap';
 import { generateResearchReport, generateFastScan, isQuotaError, runForecastWatch } from './services/geminiService';
 import { CURATED_FORECASTS, mergeCuratedForecasts } from './forecasts';
-import { setForecastStatus } from './services/forecastWatch';
+import { reopenForecasts, setForecastStatus } from './services/forecastWatch';
 import { Expert, Report, AppState, Highlight, ForecastStatement } from './types';
 import { ADDED_EXPERT_IDS, CURATION_VERSION, INITIAL_EXPERTS, REMOVED_EXPERT_IDS } from './constants';
 import { LEGACY_HANDLE_FIXES, LEGACY_IMAGE_URLS, LEGACY_WRONG_WIKIDATA_IDS, LEGACY_WRONG_WIKIPEDIA_TITLES } from './legacyData';
@@ -247,6 +247,10 @@ export default function App() {
 
   const handleForecastDecision = (ids: string[], status: 'bestaetigt' | 'verworfen') => {
     setState(prev => ({ ...prev, forecasts: setForecastStatus(prev.forecasts || [], ids, status) }));
+  };
+
+  const handleForecastReopen = (ids: string[]) => {
+    setState(prev => ({ ...prev, forecasts: reopenForecasts(prev.forecasts || [], ids) }));
   };
 
   const openProposals = (state.forecasts || []).filter((f: ForecastStatement) => f.status === 'vorschlag').length;
@@ -604,6 +608,7 @@ export default function App() {
             watch={state.forecastWatch || {}}
             onRunWatch={handleForecastWatch}
             onDecide={handleForecastDecision}
+            onReopen={handleForecastReopen}
           />
         )}
 
