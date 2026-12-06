@@ -32,6 +32,18 @@ Grenzen: „Belegt“ heißt, dass die Suche den Eintrag stützt, nicht, dass je
 
 Für die Suche braucht der API-Key ein Kontingent für „Grounding with Google Search“. Meldet die App ein erschöpftes Kontingent, lässt sich das unter [ai.dev/rate-limit](https://ai.dev/rate-limit) prüfen.
 
+## Prognose-Landkarte und Prognose-Wächter
+
+Der Reiter **Landkarte** zeigt, wann die Expert:innen transformative KI erwarten und wie groß ihre Sorge vor katastrophalen Folgen ist. Jede Angabe trägt Quelle und Datum.
+
+- **● gefüllter Punkt:** Risikostufe ist durch ein Zitat oder eine Zahl belegt. **○ hohler Punkt:** eigene Einordnung ohne Quelle.
+- **Gestrichelte Spur:** frühere Aussagen derselben Person. So wird sichtbar, wie sich Prognosen verschieben.
+- **Blasser Punkt:** Die neueste belegte Aussage ist älter als sechs Monate.
+
+Der **Prognose-Wächter** sucht nach jedem Deep Research (und auf Knopfdruck) nach neuen Aussagen aller aktiven Personen. Er prüft Funde wie Deep Research gegen die Treffer der Google-Suche und legt sie als Vorschlag in den Eingang der Landkarte. Die Karte ändert sich erst, wenn ein Vorschlag übernommen wird. Wie Deep Research braucht der Wächter ein Kontingent für „Grounding with Google Search“.
+
+Über **PNG** und **SVG** lässt sich die Karte herunterladen, etwa zur Weiterverarbeitung in Canva.
+
 ## Daten sichern und auf mehreren Geräten nutzen
 
 Recherchen, Markierungen und die Expertenliste liegen zunächst nur im Browser. Über das Symbol **Daten & Sicherung** (oben rechts) gibt es drei Wege:

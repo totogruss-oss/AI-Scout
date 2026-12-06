@@ -190,7 +190,7 @@ const NO_FINDINGS_LINE = /KEINE\s+FUNDE/i;
  * Zerlegt die Modellantwort in Fund-Blöcke. Bewusst nachsichtig: Modelle halten
  * sich nicht immer exakt ans Format (Fettdruck, fehlende Trennzeile, …).
  */
-export const parseBlocks = (text: string): ParsedBlock[] => {
+export const parseBlocks = (text: string, aliases: Record<string, string> = FIELD_ALIASES): ParsedBlock[] => {
   const blocks: ParsedBlock[] = [];
   let current: ParsedBlock | null = null;
   let lastKey: string | null = null;
@@ -217,7 +217,7 @@ export const parseBlocks = (text: string): ParsedBlock[] => {
     }
 
     const match = line.match(FIELD_LINE);
-    const key = match ? FIELD_ALIASES[match[1].toLowerCase()] : undefined;
+    const key = match ? aliases[match[1].toLowerCase()] : undefined;
     if (key) {
       // Fehlt die Trennzeile, beginnt mit dem nächsten „EXPERTE:" ein neuer Fund.
       if (key === 'experte' && current?.fields.experte) close(lineStart);
@@ -241,7 +241,7 @@ export const cleanUrl = (raw: string | undefined): string => {
   return match[0].replace(/[.,;:!?*]+$/, '');
 };
 
-const stripMarkup = (value: string | undefined): string =>
+export const stripMarkup = (value: string | undefined): string =>
   (value || '').replace(/\*\*/g, '').replace(/^["„“]+|["“”]+$/g, '').trim();
 
 const SOURCE_TYPES: ReportItem['sourceType'][] =
