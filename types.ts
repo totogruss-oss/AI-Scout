@@ -158,3 +158,29 @@ export interface AppState {
   generatingType?: 'quick' | 'deep';
   progressMessage: string;
 }
+/** Quelle einer Prognose-Angabe auf der Landkarte. */
+export interface ForecastSource {
+  title: string;
+  url: string;
+  /** ISO-Datum (JJJJ-MM-TT oder JJJJ-MM) der Aussage. */
+  date: string;
+}
+
+/** Stufen der Risiko-Achse: 1 = hält Katastrophenszenarien für abwegig … 5 = hält sie für wahrscheinlich. */
+export type RiskLevel = 1 | 2 | 3 | 4 | 5;
+
+/**
+ * Position einer Person auf der Prognose-Landkarte.
+ * Jede Angabe trägt ihre Quelle. Fehlt riskSource, ist die Risikostufe eine
+ * eigene Einordnung und wird in der Grafik als hohler Punkt gezeigt.
+ */
+export interface ExpertForecast {
+  expertId: string;
+  /** Jahr, ab dem die Person transformative KI erwartet. Fehlt, wenn keine belegte Jahreszahl vorliegt. */
+  year?: number;
+  timeline: string;
+  timelineSource?: ForecastSource;
+  risk: RiskLevel;
+  riskText: string;
+  riskSource?: ForecastSource;
+}

@@ -3,6 +3,7 @@ import { ExpertList } from './components/ExpertList';
 import { Newsletter } from './components/Newsletter';
 import { KnowledgeBase } from './components/KnowledgeBase';
 import { FastScanView } from './components/FastScanView';
+import { ForecastMap } from './components/ForecastMap';
 import { generateResearchReport, generateFastScan, isQuotaError } from './services/geminiService';
 import { Expert, Report, AppState, Highlight } from './types';
 import { ADDED_EXPERT_IDS, CURATION_VERSION, INITIAL_EXPERTS, REMOVED_EXPERT_IDS } from './constants';
@@ -126,7 +127,7 @@ const loadState = (): AppState => {
 
 export default function App() {
   const [state, setState] = useState<AppState>(loadState());
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'experts' | 'archive'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'experts' | 'map' | 'archive'>('dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [hasKey, setHasKey] = useState<boolean>(() => !!getApiKey());
   const [keyDialog, setKeyDialog] = useState<{ open: boolean; reason?: string }>({ open: false });
@@ -344,6 +345,12 @@ export default function App() {
                 Experten ({state.experts.length})
               </button>
               <button 
+                onClick={() => setActiveTab('map')} 
+                className={`text-xs uppercase tracking-widest font-bold whitespace-nowrap transition-colors ${activeTab === 'map' ? 'text-zinc-900 border-b-2 border-zinc-900 pb-1' : 'text-zinc-500 hover:text-zinc-900 pb-1'}`}
+              >
+                Landkarte
+              </button>
+              <button 
                 onClick={() => setActiveTab('archive')} 
                 className={`text-xs uppercase tracking-widest font-bold whitespace-nowrap transition-colors ${activeTab === 'archive' ? 'text-zinc-900 border-b-2 border-zinc-900 pb-1' : 'text-zinc-500 hover:text-zinc-900 pb-1'}`}
               >
@@ -355,7 +362,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-4xl mx-auto px-4 py-12">
+      <main className={`${activeTab === 'map' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 py-12`}>
         {storageFull && (
           <div className="mb-8 border-2 border-red-700 bg-red-50 px-5 py-4 text-sm text-red-900">
             <strong>Der Browser-Speicher ist voll.</strong> Neue Daten bleiben nur bis zum Schließen des Tabs erhalten.{' '}
@@ -534,6 +541,9 @@ export default function App() {
             <ExpertList experts={state.experts} setExperts={handleUpdateExperts} reports={state.reports} />
           </div>
         )}
+
+        {/* Prognose-Landkarte */}
+        {activeTab === 'map' && <ForecastMap experts={state.experts} />}
 
         {/* Knowledge Base / Archive Tab */}
         {activeTab === 'archive' && (
