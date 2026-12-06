@@ -4,8 +4,10 @@ import { Newsletter } from './components/Newsletter';
 import { KnowledgeBase } from './components/KnowledgeBase';
 import { FastScanView } from './components/FastScanView';
 import { ForecastMap } from './components/ForecastMap';
-import { generateResearchReport, generateFastScan, isQuotaError } from './services/geminiService';
-import { Expert, Report, AppState, Highlight } from './types';
+import { generateResearchReport, generateFastScan, isQuotaError, runForecastWatch } from './services/geminiService';
+import { CURATED_FORECASTS, mergeCuratedForecasts } from './forecasts';
+import { setForecastStatus } from './services/forecastWatch';
+import { Expert, Report, AppState, Highlight, ForecastStatement } from './types';
 import { ADDED_EXPERT_IDS, CURATION_VERSION, INITIAL_EXPERTS, REMOVED_EXPERT_IDS } from './constants';
 import { LEGACY_HANDLE_FIXES, LEGACY_IMAGE_URLS, LEGACY_WRONG_WIKIDATA_IDS, LEGACY_WRONG_WIKIPEDIA_TITLES } from './legacyData';
 import { mergeLinks } from './services/profileService';
@@ -109,6 +111,9 @@ const loadState = (): AppState => {
     if (!parsed.fastScans) {
         parsed.fastScans = [];
     }
+    parsed.forecasts = mergeCuratedForecasts(parsed.forecasts);
+    // Ein Wächter-Lauf überlebt kein Neuladen.
+    parsed.forecastWatch = { ...(parsed.forecastWatch || {}), running: false };
     // Ensure we don't load a stuck generating state
     parsed.isGenerating = false;
     parsed.progressMessage = '';
@@ -120,6 +125,8 @@ const loadState = (): AppState => {
     reports: [],
     highlights: [],
     fastScans: [],
+    forecasts: [...CURATED_FORECASTS],
+    forecastWatch: {},
     isGenerating: false,
     progressMessage: ''
   };
@@ -165,7 +172,7 @@ export default function App() {
   const backupData = useMemo(
     () => pickBackupData(state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.experts, state.curationVersion, state.reports, state.highlights, state.fastScans]
+    [state.experts, state.curationVersion, state.reports, state.highlights, state.fastScans, state.forecasts]
   );
   const applyBackup = useCallback((d: BackupData) => {
     setState(prev => ({
@@ -177,6 +184,8 @@ export default function App() {
       reports: d.reports,
       highlights: d.highlights,
       fastScans: d.fastScans,
+      // Ältere Sicherungen kennen noch keine Prognosen – dann bleibt der lokale Stand.
+      forecasts: mergeCuratedForecasts(d.forecasts ?? prev.forecasts),
     }));
   }, []);
   const sync = useDataSync(backupData, applyBackup);
@@ -201,6 +210,47 @@ export default function App() {
     }));
   };
 
+  /** Prognose-Wächter: sucht neue Aussagen und legt sie als Vorschläge in den Eingang der Landkarte. */
+  const handleForecastWatch = useCallback(async () => {
+    let alreadyRunning = false;
+    setState(prev => {
+      alreadyRunning = !!prev.forecastWatch?.running;
+      return alreadyRunning ? prev : { ...prev, forecastWatch: { ...prev.forecastWatch, running: true, error: undefined } };
+    });
+    if (alreadyRunning) return;
+    try {
+      const result = await runForecastWatch(state.experts, state.forecasts || []);
+      setState(prev => {
+        const existing = prev.forecasts || [];
+        const known = new Set(existing.map(f => `${f.expertId}|${f.source?.url}`));
+        const fresh = result.proposals.filter(p => !known.has(`${p.expertId}|${p.source?.url}`));
+        return {
+          ...prev,
+          forecasts: [...existing, ...fresh],
+          forecastWatch: {
+            checkedAt: new Date().toISOString(),
+            running: false,
+            lastFound: fresh.length,
+            error: result.failed.length ? `Nicht geprüft: ${result.failed.join(', ')}` : undefined,
+          },
+        };
+      });
+    } catch (e) {
+      const error = e instanceof MissingApiKeyError
+        ? 'Kein API-Key hinterlegt.'
+        : isQuotaError(e)
+          ? 'Kontingent des API-Keys erschöpft (Google-Suche). Später erneut versuchen.'
+          : 'Die Suche ist fehlgeschlagen. Später erneut versuchen.';
+      setState(prev => ({ ...prev, forecastWatch: { ...prev.forecastWatch, running: false, error } }));
+    }
+  }, [state.experts, state.forecasts]);
+
+  const handleForecastDecision = (ids: string[], status: 'bestaetigt' | 'verworfen') => {
+    setState(prev => ({ ...prev, forecasts: setForecastStatus(prev.forecasts || [], ids, status) }));
+  };
+
+  const openProposals = (state.forecasts || []).filter((f: ForecastStatement) => f.status === 'vorschlag').length;
+
   const handleRunResearch = async () => {
     if (state.isGenerating) return;
 
@@ -218,6 +268,8 @@ export default function App() {
         reports: [report, ...prev.reports]
       }));
       setActiveTab('dashboard');
+      // Läuft im Hintergrund weiter; ein Fehler hier betrifft den Bericht nicht.
+      void handleForecastWatch();
     } catch (e) {
       setState(prev => ({
         ...prev,
@@ -348,7 +400,9 @@ export default function App() {
                 onClick={() => setActiveTab('map')} 
                 className={`text-xs uppercase tracking-widest font-bold whitespace-nowrap transition-colors ${activeTab === 'map' ? 'text-zinc-900 border-b-2 border-zinc-900 pb-1' : 'text-zinc-500 hover:text-zinc-900 pb-1'}`}
               >
-                Landkarte
+                Landkarte{openProposals > 0 && (
+                  <span className="ml-1.5 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-[#2F6B4F] text-white text-[10px] tracking-normal align-middle">{openProposals}</span>
+                )}
               </button>
               <button 
                 onClick={() => setActiveTab('archive')} 
@@ -543,7 +597,15 @@ export default function App() {
         )}
 
         {/* Prognose-Landkarte */}
-        {activeTab === 'map' && <ForecastMap experts={state.experts} />}
+        {activeTab === 'map' && (
+          <ForecastMap
+            experts={state.experts}
+            statements={state.forecasts || []}
+            watch={state.forecastWatch || {}}
+            onRunWatch={handleForecastWatch}
+            onDecide={handleForecastDecision}
+          />
+        )}
 
         {/* Knowledge Base / Archive Tab */}
         {activeTab === 'archive' && (

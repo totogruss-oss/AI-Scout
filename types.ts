@@ -154,6 +154,9 @@ export interface AppState {
   reports: Report[];
   highlights: Highlight[];
   fastScans: FastScanResult[];
+  /** Aussagen für die Prognose-Landkarte (kuratiert, bestätigt, vorgeschlagen, verworfen). */
+  forecasts?: ForecastStatement[];
+  forecastWatch?: ForecastWatchInfo;
   isGenerating: boolean;
   generatingType?: 'quick' | 'deep';
   progressMessage: string;
@@ -169,18 +172,63 @@ export interface ForecastSource {
 /** Stufen der Risiko-Achse: 1 = hält Katastrophenszenarien für abwegig … 5 = hält sie für wahrscheinlich. */
 export type RiskLevel = 1 | 2 | 3 | 4 | 5;
 
+/** Bearbeitungsstand einer Aussage: Vorschläge des Wächters warten auf Bestätigung. */
+export type ForecastStatus = 'bestaetigt' | 'vorschlag' | 'verworfen';
+
 /**
- * Position einer Person auf der Prognose-Landkarte.
- * Jede Angabe trägt ihre Quelle. Fehlt riskSource, ist die Risikostufe eine
- * eigene Einordnung und wird in der Grafik als hohler Punkt gezeigt.
+ * Eine datierte Aussage einer Person zum Zeitpunkt transformativer KI und/oder
+ * zum Risiko. Die Landkarte zeigt je Person die neueste bestätigte Angabe;
+ * ältere Aussagen ergeben die Spur der Verschiebung.
  */
+export interface ForecastStatement {
+  id: string;
+  expertId: string;
+  /** Datum der Aussage (JJJJ-MM-TT oder JJJJ-MM). */
+  date: string;
+  status: ForecastStatus;
+  /** kuratiert = fest hinterlegt, waechter = vom Prognose-Wächter gefunden. */
+  origin: 'kuratiert' | 'waechter';
+  /** Erwartetes Jahr; bei Spannen die Mitte. Fehlt, wenn die Aussage kein Jahr hergibt. */
+  year?: number;
+  /** Aussage zum Zeitpunkt. Fehlt, wenn sich die Aussage nur auf das Risiko bezieht. */
+  timeline?: string;
+  risk?: RiskLevel;
+  riskText?: string;
+  /** Risikostufe ist eine eigene Einordnung ohne Beleg (hohler Punkt). */
+  riskIsJudgement?: boolean;
+  quote?: string;
+  /** Fehlt nur bei eigenen Einordnungen. */
+  source?: ForecastSource;
+  /** Ergebnis der Quellenprüfung (nur bei Funden des Wächters). */
+  verification?: Verification;
+  /** Wann der Wächter die Aussage gefunden hat. */
+  foundAt?: string;
+}
+
+/** Aktuelle Position einer Person auf der Landkarte, abgeleitet aus ihren Aussagen. */
 export interface ExpertForecast {
   expertId: string;
-  /** Jahr, ab dem die Person transformative KI erwartet. Fehlt, wenn keine belegte Jahreszahl vorliegt. */
   year?: number;
   timeline: string;
   timelineSource?: ForecastSource;
+  timelineDate?: string;
   risk: RiskLevel;
   riskText: string;
   riskSource?: ForecastSource;
+  riskDate?: string;
+  riskIsJudgement: boolean;
+  /** Datum der neuesten berücksichtigten Aussage. */
+  asOf: string;
+  /** Neueste Aussage älter als die Frist (Standard: 6 Monate). */
+  stale: boolean;
+  /** Frühere Positionen mit Jahreszahl, älteste zuerst (ohne die aktuelle). */
+  trail: { year: number; risk: RiskLevel; date: string }[];
+}
+
+/** Stand des letzten Wächter-Laufs. */
+export interface ForecastWatchInfo {
+  checkedAt?: string;
+  running?: boolean;
+  error?: string;
+  lastFound?: number;
 }

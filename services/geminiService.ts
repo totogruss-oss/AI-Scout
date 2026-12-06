@@ -1,11 +1,12 @@
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
-import { Expert, ExpertLink, ExpertLinkType, ExpertMilestone, Report, ReportItem, LinkStatus, FastScanResult } from '../types';
+import { Expert, ForecastStatement, ExpertLink, ExpertLinkType, ExpertMilestone, Report, ReportItem, LinkStatus, FastScanResult } from '../types';
 
 import { requireApiKey } from './apiKeyStore';
 import {
   BatchResult, ExpertBatch, GroundingInfo, EMPTY_REPORT_TEXT, SEARCH_SYSTEM_PROMPT, SYNTHESIS_SYSTEM_PROMPT,
   buildBatches, buildQuality, buildSearchPrompt, buildSynthesisPrompt, mergeItems, processBatchResponse, selectTopItems,
 } from './reportPipeline';
+import { WATCH_SYSTEM_PROMPT, WatchBatchResult, buildWatchPrompt, processWatchResponse } from './forecastWatch';
 
 // Initialize Gemini mit dem Key der nutzenden Person (Bring Your Own Key)
 const getClient = () => new GoogleGenAI({ apiKey: requireApiKey() });
@@ -438,6 +439,70 @@ export const generateResearchReport = async (
     rawMarkdown: "N/A",
     quality,
   };
+};
+
+export interface ForecastWatchResult {
+  proposals: ForecastStatement[];
+  searched: number;
+  failed: string[];
+}
+
+/**
+ * Prognose-Wächter: sucht je Gruppe von Personen nach neuen Aussagen zu
+ * Zeitpunkt und Risiko. Ergebnis sind ungeprüfte Vorschläge – übernommen wird
+ * erst nach Bestätigung auf der Landkarte.
+ */
+export const runForecastWatch = async (
+  experts: Expert[],
+  statements: ForecastStatement[],
+  onProgress: (msg: string) => void = () => {},
+): Promise<ForecastWatchResult> => {
+  const ai = getClient();
+  const today = new Date();
+  const batches = buildBatches(experts);
+  if (batches.length === 0) return { proposals: [], searched: 0, failed: [] };
+
+  const results: WatchBatchResult[] = [];
+  const failed: string[] = [];
+  let searched = 0;
+  let lastError: unknown;
+  let done = 0;
+  const queue = [...batches];
+  const worker = async () => {
+    for (let batch = queue.shift(); batch; batch = queue.shift()) {
+      if (isQuotaError(lastError)) { failed.push(...batch.experts.map(e => e.name)); continue; }
+      try {
+        const response = await withRetry(() => ai.models.generateContent({
+          model: REPORT_MODEL,
+          contents: buildWatchPrompt(batch, statements, today),
+          config: { systemInstruction: WATCH_SYSTEM_PROMPT, tools: [{ googleSearch: {} }] },
+        }));
+        const grounding = response.candidates?.[0]?.groundingMetadata as GroundingInfo | undefined;
+        const result = processWatchResponse(response.text || '', grounding, batch, statements, today);
+        console.info(`[AI Scout] Prognose-Wächter ${batch.label}: ${result.proposals.length} Vorschläge`, { aussortiert: result.dropped });
+        results.push(result);
+        searched += batch.experts.length;
+      } catch (error) {
+        console.error(`Prognose-Wächter „${batch.label}" fehlgeschlagen:`, error);
+        lastError = error;
+        failed.push(...batch.experts.map(e => e.name));
+      }
+      done++;
+      onProgress(`Prognosen prüfen: ${done} von ${batches.length} Gruppen …`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SEARCH_CONCURRENCY, batches.length) }, worker));
+  if (searched === 0) throw lastError ?? new Error('Der Prognose-Wächter ist fehlgeschlagen.');
+
+  // Gleiche Quelle aus zwei Gruppen nur einmal.
+  const seen = new Set<string>();
+  const proposals = results.flatMap(r => r.proposals).filter(p => {
+    const key = `${p.expertId}|${p.source?.url}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { proposals, searched, failed };
 };
 
 /**

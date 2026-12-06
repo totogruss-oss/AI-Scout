@@ -1,4 +1,5 @@
-import { Expert, ExpertForecast } from '../types';
+import { Expert, ExpertForecast, ForecastStatement, RiskLevel } from '../types';
+import { STALE_AFTER_DAYS } from '../forecasts';
 
 /** Geometrie der Landkarte (SVG-Koordinaten, skaliert per viewBox). */
 export const MAP = {
@@ -72,8 +73,81 @@ export const placeForecasts = (forecasts: ExpertForecast[], experts: Expert[]): 
         x = yearToX(forecast.year);
         y = baseY + slot * 18;
       }
-      return { forecast, expert, x, y, label: shortName(expert.name), riskBacked: !!forecast.riskSource };
+      return { forecast, expert, x, y, label: shortName(expert.name), riskBacked: !forecast.riskIsJudgement };
     });
+};
+
+/** Sortierbarer Zeitstempel für JJJJ-MM-TT oder JJJJ-MM (Monatsangaben zählen ab dem Monatsersten). */
+export const dateValue = (date: string): number => {
+  const [y, m = '1', d = '1'] = date.split('-');
+  return new Date(Number(y), Number(m) - 1, Number(d)).getTime();
+};
+
+/**
+ * Leitet aus den bestätigten Aussagen je Person die aktuelle Position ab:
+ * neueste Zeitangabe für die x-Achse, neueste Risikoangabe für die y-Achse.
+ * Eine belegte Risikoangabe hat Vorrang vor einer eigenen Einordnung, wenn sie
+ * neuer ist als die letzte belegte Angabe. Personen ohne Risikoangabe fehlen.
+ */
+export const deriveForecasts = (statements: ForecastStatement[], today: Date = new Date()): ExpertForecast[] => {
+  const byExpert = new Map<string, ForecastStatement[]>();
+  for (const s of statements) {
+    if (s.status !== 'bestaetigt') continue;
+    byExpert.set(s.expertId, [...(byExpert.get(s.expertId) || []), s]);
+  }
+
+  const result: ExpertForecast[] = [];
+  for (const [expertId, list] of byExpert) {
+    const sorted = [...list].sort((a, b) => dateValue(a.date) - dateValue(b.date));
+    const timelines = sorted.filter(s => s.timeline);
+    // Belegte Risikoangaben schlagen Einordnungen; Einordnungen nur, wenn nichts Belegtes vorliegt.
+    const sourcedRisks = sorted.filter(s => s.risk && !s.riskIsJudgement);
+    const risks = sourcedRisks.length ? sourcedRisks : sorted.filter(s => s.risk);
+    const t = timelines[timelines.length - 1];
+    const r = risks[risks.length - 1];
+    if (!r?.risk) continue;
+
+    // Aktualität nur aus belegten Aussagen – eine Einordnung macht nichts „frisch".
+    const sourced = sorted.filter(s => !s.riskIsJudgement || s.timeline);
+    const newest = sourced[sourced.length - 1] ?? r;
+    const ageDays = (today.getTime() - dateValue(newest.date)) / 86_400_000;
+
+    // Spur: Position nach jeder Aussage. Fehlt zu einem Zeitpunkt noch eine Angabe,
+    // gilt rückwirkend die erste bekannte (sonst ginge die Spur verloren).
+    const atOrFirst = <T,>(items: ForecastStatement[], date: number, pick: (s: ForecastStatement) => T): T | undefined => {
+      const before = items.filter(s => dateValue(s.date) <= date);
+      const chosen = before.length ? before[before.length - 1] : items[0];
+      return chosen ? pick(chosen) : undefined;
+    };
+    const trail: ExpertForecast['trail'] = [];
+    for (const s of sorted) {
+      const when = dateValue(s.date);
+      const year = atOrFirst(timelines, when, x => x.year);
+      const risk = atOrFirst(risks, when, x => x.risk);
+      if (year === undefined || risk === undefined) continue;
+      const last = trail[trail.length - 1];
+      if (last && last.year === year && last.risk === risk) continue;
+      trail.push({ year, risk, date: s.date });
+    }
+    trail.pop(); // der letzte Eintrag ist die aktuelle Position
+
+    result.push({
+      expertId,
+      year: t?.year,
+      timeline: t?.timeline ?? 'Keine belegte Zeitangabe erfasst',
+      timelineSource: t?.source,
+      timelineDate: t?.date,
+      risk: r.risk,
+      riskText: r.riskText ?? '',
+      riskSource: r.source,
+      riskDate: r.date,
+      riskIsJudgement: !!r.riskIsJudgement,
+      asOf: newest.date,
+      stale: ageDays > STALE_AFTER_DAYS,
+      trail: trail.filter(p => p.year !== t?.year || p.risk !== r.risk),
+    });
+  }
+  return result;
 };
 
 /** Monat/Jahr für Quellenangaben: „2024-06-04" → „06/2024". */

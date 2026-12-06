@@ -4,7 +4,7 @@ import { AppState } from '../types';
  * Sicherungsformat von AI Scout. Enthält nur die Nutzdaten (Experten, Reports,
  * Markierungen, Quick Scans), nie den API-Key.
  */
-export type BackupData = Pick<AppState, 'experts' | 'curationVersion' | 'reports' | 'highlights' | 'fastScans'>;
+export type BackupData = Pick<AppState, 'experts' | 'curationVersion' | 'reports' | 'highlights' | 'fastScans' | 'forecasts'>;
 
 export interface BackupFile {
   format: 'ai-scout-backup';
@@ -23,6 +23,7 @@ export const pickBackupData = (state: AppState): BackupData => ({
   reports: state.reports,
   highlights: state.highlights,
   fastScans: state.fastScans,
+  forecasts: state.forecasts,
 });
 
 export const serializeBackup = (data: BackupData, savedAt: string): string =>

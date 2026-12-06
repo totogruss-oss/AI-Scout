@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { FORECASTS } from '../forecasts';
+import { CURATED_FORECASTS } from '../forecasts';
 import { INITIAL_EXPERTS } from '../constants';
-import { MAP, placeForecasts, shortName } from './forecastLayout';
+import { MAP, deriveForecasts, placeForecasts, shortName } from './forecastLayout';
+
+const FORECASTS = deriveForecasts(CURATED_FORECASTS, new Date(2026, 11, 6));
 
 describe('Prognose-Landkarte', () => {
   it('verweist nur auf vorhandene Personen und belegt jede Jahreszahl', () => {
     const ids = new Set(INITIAL_EXPERTS.map(e => e.id));
-    for (const f of FORECASTS) {
-      expect(ids.has(f.expertId)).toBe(true);
-      if (f.year !== undefined) expect(f.timelineSource).toBeDefined();
-      for (const s of [f.timelineSource, f.riskSource]) {
-        if (s) expect(s.url).toMatch(/^https:\/\//);
-      }
+    for (const s of CURATED_FORECASTS) {
+      expect(ids.has(s.expertId)).toBe(true);
+      if (s.year !== undefined) expect(s.source).toBeDefined();
+      if (!s.riskIsJudgement) expect(s.source?.url).toMatch(/^https:\/\//);
     }
+    expect(new Set(CURATED_FORECASTS.map(s => s.id)).size).toBe(CURATED_FORECASTS.length);
   });
 
   it('zeigt entfernte Personen nicht und hält alle Punkte im Zeichenbereich', () => {
