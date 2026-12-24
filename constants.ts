@@ -16,7 +16,7 @@ const link = (type: ExpertLinkType, url: string, label?: string): ExpertLink => 
 });
 
 /** Version der Kuratierung. Bei Erhöhung werden gespeicherte Listen einmalig angepasst. */
-export const CURATION_VERSION = 4;
+export const CURATION_VERSION = 5;
 
 /** In Kuratierung v2 entfernt: Goodfellow, Murati, Schmidhuber. */
 export const REMOVED_EXPERT_IDS: Record<number, string[]> = {
@@ -24,10 +24,11 @@ export const REMOVED_EXPERT_IDS: Record<number, string[]> = {
   3: ['20'], // Max Tegmark – Überschneidung mit Hinton/Bengio, Russell bleibt
 };
 
-/** In Kuratierung v2 neu: Mollick, Willison, Clark, Narayanan, Kapoor, Hirsch, Zweig. v4: Kokotajlo. */
+/** In Kuratierung v2 neu: Mollick, Willison, Clark, Narayanan, Kapoor, Hirsch, Zweig. v4: Kokotajlo. v5: Cherny. */
 export const ADDED_EXPERT_IDS: Record<number, string[]> = {
   2: ['22', '23', '24', '25', '26', '27', '28'],
   4: ['29'], // Daniel Kokotajlo
+  5: ['30'], // Boris Cherny
 };
 
 export const EXPERT_CATEGORIES: ExpertCategory[] = [
@@ -456,6 +457,25 @@ export const INITIAL_EXPERTS: Expert[] = [
       link('website', 'https://aifuturesmodel.com', 'AI Futures Model (Prognosen)'),
       link('x', 'https://x.com/dkokotajlo'),
       link('podcast', 'https://www.youtube.com/watch?v=69lmLakvDdE', 'Lex Fridman Podcast (2026)'),
+    ],
+  },
+  {
+    id: '30',
+    name: 'Boris Cherny',
+    role: 'Head of Applications Anthropic, Schöpfer von Claude Code',
+    company: 'Anthropic',
+    category: 'Praxis & Engineering',
+    topics: ['Claude Code', 'Agentic Coding', 'AI Agents', 'Zukunft der Softwareentwicklung'],
+    twitterHandle: '@bcherny',
+    active: true,
+    wikidataId: 'Q130788845', wikipediaTitle: 'Boris_Cherny', wikipediaLang: 'en',
+    whyFollow: 'Hat Claude Code entwickelt und zeigt aus erster Hand, wie Softwareentwicklung mit KI-Agenten in der Praxis aussieht.',
+    keyWorks: ['Claude Code', 'Programming TypeScript (O\'Reilly, 2019)'],
+    primaryChannels: ['X', 'Blog', 'Podcasts & Interviews'],
+    links: [
+      link('blog', 'https://borischerny.com', 'borischerny.com'),
+      link('x', 'https://x.com/bcherny'),
+      link('github', 'https://github.com/bcherny'),
     ],
   },
 ];
