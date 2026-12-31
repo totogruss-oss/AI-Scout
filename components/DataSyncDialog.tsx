@@ -59,7 +59,11 @@ export const DataSyncDialog: React.FC<DataSyncDialogProps> = ({ isOpen, onClose,
   useEffect(() => {
     if (!isOpen) return;
     setImportMsg(null);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
@@ -106,7 +110,7 @@ export const DataSyncDialog: React.FC<DataSyncDialogProps> = ({ isOpen, onClose,
         <div className="px-6 py-6 space-y-6">
           <p className="text-sm text-zinc-700 leading-relaxed">
             Deine Recherchen, Markierungen und Expertenliste liegen zunächst nur in diesem Browser. Damit sie nicht
-            verloren gehen und auf anderen Geräten verfügbar sind, wähle einen Speicherort. Der API-Key wird dabei
+            verloren gehen und auf anderen Geräten verfügbar sind, wähle einen Speicherort. Dein Google-Schlüssel wird dabei
             nie mitgespeichert.
           </p>
 

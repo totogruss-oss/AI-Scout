@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { askConfirm } from '../components/Notifications';
 import {
   BackupData,
   BackupFile,
@@ -205,9 +206,11 @@ export function useDataSync(data: BackupData, applyData: (d: BackupData) => void
 
   const importBackup = useCallback(async (file: File) => {
     const backup = parseBackup(await file.text());
-    const ok = !hasUserContent(dataRef.current) || window.confirm(
-      `Sicherung vom ${formatDateTime(backup.savedAt)} einspielen?\n\nDie aktuellen Daten in diesem Browser werden dabei ersetzt.`
-    );
+    const ok = !hasUserContent(dataRef.current) || await askConfirm({
+      title: 'Sicherung einspielen?',
+      text: `Der Stand vom ${formatDateTime(backup.savedAt)} ersetzt die aktuellen Daten in diesem Browser.`,
+      confirmLabel: 'Einspielen',
+    });
     if (ok) load(backup, true);
     return ok;
   }, [load]);

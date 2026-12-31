@@ -157,7 +157,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
     } catch (err) {
         setChatHistory([...newHistory, { 
           role: 'model' as const, 
-          parts: [{ text: "Entschuldigung, ich konnte die Anfrage momentan nicht verarbeiten." }],
+          parts: [{ text: "Das hat gerade nicht geklappt. Versuche es gleich noch einmal oder prüfe deinen Google-Schlüssel in den Einstellungen." }],
           sources: []
         }]);
     } finally {
@@ -169,23 +169,23 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
       <div className="border-b-2 border-zinc-900 pb-6 mb-8">
         <h2 className="text-4xl md:text-5xl editorial-headline font-black text-zinc-900 uppercase tracking-tight">
-          Wissensdatenbank
+          Archiv
         </h2>
         <p className="editorial-text text-zinc-600 mt-4 text-xl italic">
-          Durchsuche {allItems.length} Einträge, {allStrategies.length} Strategie-Impulse und {highlights.length} Markierungen aus deiner Historie.
+          {allItems.length} Meldungen, {allStrategies.length} Impulse und {highlights.length} {highlights.length === 1 ? 'Markierung' : 'Markierungen'} aus deinen bisherigen Berichten.
         </p>
       </div>
       
       {/* AI Assistant Section */}
-      <div className="bg-zinc-50 rounded-none p-6 md:p-10 border-2 border-zinc-900 relative overflow-hidden mb-12">
+      <div className="bg-zinc-50 rounded-none p-5 md:p-10 border-2 border-zinc-900 relative overflow-hidden mb-12">
         <div className="flex items-start gap-6 relative z-10">
-            <div className="bg-zinc-900 p-3 rounded-full text-white shadow-xs flex-shrink-0 mt-1">
+            <div className="hidden sm:block bg-zinc-900 p-3 rounded-full text-white shadow-xs flex-shrink-0 mt-1">
                 <Sparkles className="w-6 h-6" />
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
                 <h3 className="text-2xl editorial-headline font-black mb-3 text-zinc-900 uppercase tracking-tight">Frag deinen AI Scout</h3>
                 <p className="editorial-text text-zinc-700 text-lg mb-8 max-w-3xl italic">
-                    Stelle komplexe Fragen zu deinen gespeicherten Reports. Der Assistent nutzt Deep Thinking, um tiefgründige Zusammenhänge in deinem Archiv zu analysieren.
+                    Stelle Fragen zu deinen gespeicherten Berichten. Die Antwort stützt sich auf die letzten zehn.
                 </p>
                 
                 <div className="space-y-6 mb-8">
@@ -232,11 +232,13 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                         type="text" 
                         value={chatQuery}
                         onChange={(e) => setChatQuery(e.target.value)}
-                        placeholder="z.B. Was sind die Risiken von LLMs laut den letzten Reports?" 
+                        aria-label="Frage an AI Scout"
+                        placeholder="Welche Risiken wurden zuletzt genannt?" 
                         className="w-full pl-6 pr-16 py-5 rounded-none bg-white border-2 border-zinc-900 placeholder-zinc-500 text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900 focus:border-zinc-900 transition-all font-sans text-lg"
                     />
                     <button 
                         type="submit" 
+                        aria-label="Frage senden"
                         disabled={isChatting}
                         className="absolute right-3 top-1/2 -translate-y-1/2 p-3 bg-zinc-900 text-white rounded-none hover:bg-zinc-800 transition-all disabled:opacity-50"
                     >
@@ -248,14 +250,15 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="bg-white py-6 border-y-2 border-zinc-900 flex flex-col gap-6 sticky top-20 z-40 mb-12">
+      <div className="bg-white py-6 border-y-2 border-zinc-900 flex flex-col gap-6 mb-12">
         
         {/* Row 1: Search */}
         <div className="relative w-full group">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-6 h-6 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
           <input 
             type="text" 
-            placeholder="Filtere die Liste nach Themen..." 
+            placeholder="Im Archiv suchen"
+            aria-label="Im Archiv suchen" 
             className="w-full pl-14 pr-4 py-4 bg-zinc-50 border border-zinc-300 rounded-none focus:outline-hidden focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 text-zinc-900 placeholder-zinc-500 transition-all font-sans text-lg"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -270,13 +273,14 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                 <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
                 <select 
                   className="w-full pl-12 pr-10 py-3 bg-white border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 text-zinc-900 font-bold uppercase tracking-widest text-xs transition-all"
+                  aria-label="Nach Person filtern"
                   value={selectedExpertId}
                   onChange={(e) => {
                       setSelectedExpertId(e.target.value);
                       if (e.target.value !== 'all') setViewMode('insights');
                   }}
                 >
-                  <option value="all">Alle Experten</option>
+                  <option value="all">Alle Personen</option>
                   {experts.map(exp => (
                     <option key={exp.id} value={exp.id}>{exp.name}</option>
                   ))}
@@ -289,6 +293,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                 <Tag className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
                 <select 
                   className="w-full pl-12 pr-10 py-3 bg-white border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 text-zinc-900 font-bold uppercase tracking-widest text-xs transition-all disabled:opacity-50"
+                  aria-label="Nach Thema filtern"
                   value={selectedTag}
                   onChange={(e) => {
                       setSelectedTag(e.target.value);
@@ -296,7 +301,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                   }}
                   disabled={allTags.length === 0}
                 >
-                  <option value="all">Alle Themen / Tags</option>
+                  <option value="all">Alle Themen</option>
                   {allTags.map(tag => (
                     <option key={tag} value={tag}>{tag}</option>
                   ))}
@@ -309,6 +314,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                 <Clock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
                 <select 
                   className="w-full pl-12 pr-10 py-3 bg-white border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 text-zinc-900 font-bold uppercase tracking-widest text-xs transition-all"
+                  aria-label="Nach Zeitraum filtern"
                   value={timeRange}
                   onChange={(e) => setTimeRange(e.target.value)}
                 >
@@ -328,13 +334,13 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                onClick={() => { setViewMode('insights'); setSelectedReportId(null); }}
                className={`px-6 py-2 rounded-none text-xs font-bold uppercase tracking-widest transition-all ${viewMode === 'insights' ? 'bg-zinc-900 text-white shadow-xs border border-zinc-900' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50'}`}
              >
-               News
+               Meldungen
              </button>
              <button 
                onClick={() => { setViewMode('strategy'); setSelectedReportId(null); }}
                className={`px-6 py-2 rounded-none text-xs font-bold uppercase tracking-widest transition-all ${viewMode === 'strategy' ? 'bg-zinc-900 text-white shadow-xs border border-zinc-900' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50'}`}
              >
-               Strategie
+               Impulse
              </button>
              <button 
                onClick={() => { setViewMode('highlights'); setSelectedReportId(null); }}
@@ -416,7 +422,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                     )}
                     
                     <div className="text-[10px] text-zinc-400 uppercase tracking-widest pt-4 border-t border-zinc-100 mt-4 flex justify-between items-center font-bold">
-                       <span className="flex items-center gap-1.5"><FileText className="w-3 h-3" /> Gefunden im Report: <span className="text-zinc-900">{item.reportTitle}</span></span>
+                       <span className="flex items-center gap-1.5"><FileText className="w-3 h-3" /> Aus dem Bericht: <span className="text-zinc-900">{item.reportTitle}</span></span>
                     </div>
                  </div>
                ))
@@ -425,7 +431,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
         ) : viewMode === 'strategy' ? (
            <>
               {filteredStrategies.length === 0 ? (
-                <div className="text-center py-20 text-zinc-600 bg-white border-y-2 border-zinc-900 editorial-text text-xl italic">Keine Strategie-Impulse gefunden.</div>
+                <div className="text-center py-20 text-zinc-600 bg-white border-y-2 border-zinc-900 editorial-text text-xl italic">Keine Impulse gefunden.</div>
               ) : (
                 <div className="grid gap-6">
                   {filteredStrategies.map((step, idx) => (
@@ -457,6 +463,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                   </button>
                   <Newsletter 
                     report={reports.find(r => r.id === selectedReportId)!} 
+                    highlights={highlights}
                     onSaveHighlight={onSaveHighlight} 
                   />
                 </div>
@@ -467,7 +474,10 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                   {filteredReports.map((report) => (
                     <div 
                       key={report.id} 
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setSelectedReportId(report.id)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedReportId(report.id); } }}
                       className="bg-white border-2 border-zinc-900 p-6 md:p-8 hover:bg-zinc-50 transition-colors cursor-pointer group"
                     >
                        <div className="flex flex-wrap items-center gap-3 mb-4 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
@@ -484,8 +494,8 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                          {report.intro}
                        </p>
                        <div className="mt-6 pt-4 border-t border-zinc-100 flex items-center gap-4 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                         <span>{report.items.length} Insights</span>
-                         <span>{report.actionSteps.length} Strategien</span>
+                         <span>{report.items.length} Meldungen</span>
+                         <span>{report.actionSteps.length} Impulse</span>
                        </div>
                     </div>
                   ))}
@@ -495,7 +505,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
         ) : (
            <>
               {filteredHighlights.length === 0 ? (
-                <div className="text-center py-20 text-zinc-600 bg-white border-y-2 border-zinc-900 editorial-text text-xl italic">Keine Markierungen gefunden. Markiere Text in einem Report, um ihn hier zu speichern.</div>
+                <div className="text-center py-20 text-zinc-600 bg-white border-y-2 border-zinc-900 editorial-text text-xl italic">Keine Markierungen gefunden. Klicke in einem Bericht bei einer Meldung auf „Markieren“, um sie hier zu speichern.</div>
               ) : (
                 <div className="grid gap-8">
                   {filteredHighlights.map((highlight) => (

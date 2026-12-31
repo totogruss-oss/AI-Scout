@@ -67,11 +67,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, state }) => {
 
       {/* Sidebar */}
       <div 
+        inert={!isOpen}
         className={`fixed top-0 left-0 h-full w-full sm:w-96 bg-white border-r-2 border-zinc-900 z-[210] transform transition-transform duration-300 ease-in-out overflow-y-auto ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="p-6 border-b-2 border-zinc-900 flex justify-between items-center sticky top-0 bg-white z-10">
           <h2 className="text-2xl font-black editorial-headline uppercase tracking-tight text-zinc-900">Übersicht</h2>
-          <button onClick={onClose} className="p-2 text-zinc-400 hover:text-zinc-900 transition-colors bg-zinc-50 hover:bg-zinc-100 border border-zinc-200">
+          <button onClick={onClose} aria-label="Übersicht schließen" className="p-2 text-zinc-400 hover:text-zinc-900 transition-colors bg-zinc-50 hover:bg-zinc-100 border border-zinc-200">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -99,7 +100,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, state }) => {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-zinc-500 italic editorial-text">Noch keine Quellen erfasst. Starte einen Research.</p>
+              <p className="text-sm text-zinc-500 italic editorial-text">Noch keine Quellen erfasst. Erstelle zuerst einen Bericht.</p>
             )}
           </section>
 

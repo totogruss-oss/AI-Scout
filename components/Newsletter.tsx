@@ -1,13 +1,17 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Report, LinkStatus, ReportItem, Highlight } from '../types';
-import { Share2, Copy, Calendar, Newspaper, Youtube, FileText, MessageSquare, Mic, Link as LinkIcon, Lock, AlertTriangle, Download, Loader2, Volume2, Play, Pause, Square, Volume1, VolumeX, BookmarkPlus } from 'lucide-react';
+import { Share2, Copy, Calendar, Newspaper, Youtube, FileText, MessageSquare, Mic, Link as LinkIcon, Lock, AlertTriangle, Download, Loader2, Volume2, Play, Pause, Square, Volume1, VolumeX, BookmarkPlus, BookmarkCheck } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas-pro';
-import { getReportAudioUrl } from '../services/geminiService';
+import { getReportAudioUrl, isQuotaError } from '../services/geminiService';
+import { MissingApiKeyError } from '../services/apiKeyStore';
+import { notify } from './Notifications';
 import { VerificationBadge, QualitySummary, attributionLabel, formatItemDate } from './VerificationBadge';
 
 interface NewsletterProps {
   report: Report;
+  highlights?: Highlight[];
   onSaveHighlight?: (highlight: Highlight) => void;
 }
 
@@ -57,6 +61,8 @@ const ValidationBadge: React.FC<{ status?: LinkStatus }> = ({ status }) => {
 };
 
 // Helper for time formatting
+const toolBtn = 'inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-zinc-700 bg-white border border-zinc-300 hover:border-zinc-900 hover:text-zinc-900 transition-colors disabled:opacity-50';
+
 const formatTime = (seconds: number) => {
     if (!seconds || isNaN(seconds) || !isFinite(seconds)) return "00:00";
     const mins = Math.floor(seconds / 60);
@@ -64,7 +70,7 @@ const formatTime = (seconds: number) => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
 };
 
-export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight }) => {
+export const Newsletter: React.FC<NewsletterProps> = ({ report, highlights = [], onSaveHighlight }) => {
   const contentRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   
@@ -82,57 +88,51 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
   const [volume, setVolume] = useState(1);
 
   // Highlight State
-  const [selection, setSelection] = useState<{ text: string, x: number, y: number, item: ReportItem | null } | null>(null);
+  const [selection, setSelection] = useState<{ text: string, x: number, y: number, item: ReportItem } | null>(null);
 
+  // Auswahl über selectionchange beobachten: funktioniert mit Maus, Finger und Tastatur.
   useEffect(() => {
-    const handleGlobalMouseUp = () => {
-      // Small delay to allow click on the button itself to register
-      setTimeout(() => {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed || sel.toString().trim().length === 0) {
-          setSelection(null);
-        }
-      }, 100);
-    };
-    document.addEventListener('mouseup', handleGlobalMouseUp);
-    return () => document.removeEventListener('mouseup', handleGlobalMouseUp);
-  }, []);
-
-  const handleArticleMouseUp = (e: React.MouseEvent, item: ReportItem) => {
-    e.stopPropagation(); // Prevent global from clearing immediately
-    const sel = window.getSelection();
-    const text = sel?.toString().trim();
-    
-    if (text && text.length > 0 && sel && sel.rangeCount > 0) {
+    let timer: ReturnType<typeof setTimeout>;
+    const readSelection = () => {
+      const sel = window.getSelection();
+      const text = sel?.toString().trim();
+      if (!sel || sel.isCollapsed || !text || sel.rangeCount === 0) return setSelection(null);
       const range = sel.getRangeAt(0);
+      const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+      const article = start?.closest<HTMLElement>('[data-item-index]');
+      if (!article || !contentRef.current?.contains(article)) return setSelection(null);
+      const item = report.items[Number(article.dataset.itemIndex)];
+      if (!item) return setSelection(null);
       const rect = range.getBoundingClientRect();
-      
-      setSelection({
-        text,
-        x: rect.left + (rect.width / 2),
-        y: rect.top + window.scrollY - 40, // Position above the selection
-        item
-      });
-    } else {
-      setSelection(null);
-    }
-  };
+      setSelection({ text, item, x: rect.left + rect.width / 2, y: rect.top + window.scrollY - 12 });
+    };
+    const onChange = () => {
+      clearTimeout(timer);
+      // Kurz warten, bis die Auswahl fertig gezogen ist und ein Klick auf „Markieren“ durch ist.
+      timer = setTimeout(readSelection, 250);
+    };
+    document.addEventListener('selectionchange', onChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('selectionchange', onChange);
+    };
+  }, [report]);
 
-  const saveHighlight = () => {
-    if (selection && selection.item && onSaveHighlight) {
-      onSaveHighlight({
-        id: crypto.randomUUID(),
-        text: selection.text,
-        expertName: selection.item.expertName,
-        sourceUrl: selection.item.sourceUrl,
-        sourceName: selection.item.sourceName,
-        sourceDate: selection.item.date,
-        highlightDate: new Date().toISOString()
-      });
-      alert("Markierung gespeichert!");
-      setSelection(null);
-      window.getSelection()?.removeAllRanges();
-    }
+  const saveText = (item: ReportItem, text: string) => onSaveHighlight?.({
+    id: crypto.randomUUID(),
+    text,
+    expertName: item.expertName,
+    sourceUrl: item.sourceUrl,
+    sourceName: item.sourceName,
+    sourceDate: item.date,
+    highlightDate: new Date().toISOString(),
+  });
+
+  const saveSelection = () => {
+    if (!selection) return;
+    saveText(selection.item, selection.text);
+    setSelection(null);
+    window.getSelection()?.removeAllRanges();
   };
 
   useEffect(() => {
@@ -142,14 +142,15 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
     };
   }, [audioUrl]);
 
-  const copyToClipboard = () => {
-    if (contentRef.current) {
-      const html = contentRef.current.innerHTML;
-      const blob = new Blob([html], { type: 'text/html' });
-      const item = new ClipboardItem({ 'text/html': blob });
-      navigator.clipboard.write([item]).then(() => {
-        alert("Newsletter HTML kopiert!");
-      });
+  const copyToClipboard = async () => {
+    if (!contentRef.current) return;
+    const copy = contentRef.current.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('[data-html2canvas-ignore]').forEach(el => el.remove());
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([copy.innerHTML], { type: 'text/html' }) })]);
+      notify({ text: 'Bericht kopiert. Du kannst ihn jetzt in eine Mail oder ein Dokument einfügen.' });
+    } catch {
+      notify({ tone: 'error', text: 'Der Browser hat das Kopieren nicht erlaubt. Speichere den Bericht stattdessen als PDF.' });
     }
   };
 
@@ -175,7 +176,12 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
         }, 100);
     } catch (e) {
         console.error(e);
-        alert("Fehler bei der Audio-Generierung. Möglicherweise ist der Text zu lang für eine einzelne Anfrage.");
+        if (!(e instanceof MissingApiKeyError)) notify({
+          tone: 'error',
+          text: isQuotaError(e)
+            ? 'Das Google-Kontingent für das Vorlesen ist erschöpft. Versuche es später noch einmal.'
+            : 'Das Vorlesen hat nicht geklappt. Bei langen Berichten kann der Text zu umfangreich sein.',
+        });
     } finally {
         setIsGeneratingAudio(false);
     }
@@ -265,24 +271,27 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
       doc.save(`AI-Scout-Report_${dateStr}.pdf`);
     } catch (error) {
       console.error("PDF Export failed:", error);
-      alert("Der PDF Export ist fehlgeschlagen.");
+      notify({ tone: 'error', text: 'Das PDF konnte nicht erstellt werden. Versuche es noch einmal oder nutze die Druckfunktion des Browsers.' });
     } finally {
       setIsExporting(false);
     }
   };
 
-  // Neuere Berichte zeigen aufgeklappt nur „Das Wichtigste"; der Rest ist eingeklappt.
+  // Neuere Berichte zeigen aufgeklappt nur „Das Wichtigste“; der Rest ist eingeklappt.
   // Ältere Berichte ohne Auswahl zeigen wie bisher alles.
   const hasSelection = report.items.some(i => i.highlight);
   const topItems = hasSelection ? report.items.filter(i => i.highlight) : report.items;
   const moreItems = hasSelection ? report.items.filter(i => !i.highlight && i.verification !== 'unbelegt') : [];
   const unprovenItems = hasSelection ? report.items.filter(i => !i.highlight && i.verification === 'unbelegt') : [];
 
+  const isMarked = (item: ReportItem) =>
+    highlights.some(h => h.text === item.headline && h.sourceUrl === item.sourceUrl);
+
   const renderItem = (item: ReportItem, idx: number) => (
                   <article 
                     key={`${item.sourceUrl}-${idx}`} 
                     className="relative group border-t-2 border-zinc-900 pt-10 mt-10 first:border-t-0 first:pt-0 first:mt-0"
-                    onMouseUp={(e) => handleArticleMouseUp(e, item)}
+                    data-item-index={report.items.indexOf(item)}
                   >
                     <div className="flex flex-col md:flex-row gap-8">
                       {/* Meta sidebar */}
@@ -325,6 +334,18 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
                             ))}
                           </div>
                         )}
+                        {onSaveHighlight && (
+                          <button
+                            data-html2canvas-ignore
+                            onClick={() => saveText(item, item.headline)}
+                            disabled={isMarked(item)}
+                            aria-label={`${isMarked(item) ? 'Bereits markiert' : 'Markieren'}: ${item.headline}`}
+                            className="mt-4 inline-flex items-center gap-2 border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 hover:border-zinc-900 hover:text-zinc-900 disabled:border-transparent disabled:pl-0 disabled:text-emerald-700"
+                          >
+                            {isMarked(item) ? <BookmarkCheck className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}
+                            {isMarked(item) ? 'Markiert' : 'Markieren'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -343,25 +364,23 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
         />
       )}
 
-      {/* Highlight Button Overlay */}
-      {selection && (
-        <div 
-          className="absolute z-50 animate-in fade-in zoom-in duration-200"
-          style={{ 
-            left: `${selection.x}px`, 
-            top: `${selection.y}px`,
-            transform: 'translate(-50%, -100%)'
-          }}
+      {/* Knopf zur Textauswahl: am Computer an der Auswahl, am Handy unten (dort liegt sonst das Systemmenü) */}
+      {selection && onSaveHighlight && createPortal(
+        <div
+          className="selection-action absolute z-[70] -translate-x-1/2 -translate-y-full"
+          style={{ left: selection.x, top: selection.y }}
         >
-          <button 
-            onClick={saveHighlight}
-            className="flex items-center gap-2 bg-zinc-900 text-white px-3 py-2 rounded-none shadow-xl hover:bg-zinc-800 transition-colors text-sm font-bold border border-zinc-700"
+          <button
+            onPointerDown={e => e.preventDefault()}
+            onMouseDown={e => e.preventDefault()}
+            onClick={saveSelection}
+            className="flex items-center gap-2 bg-zinc-900 text-white px-4 py-3 shadow-xl hover:bg-zinc-800 text-sm font-bold whitespace-nowrap"
           >
             <BookmarkPlus className="w-4 h-4" />
-            Markierung speichern
+            Auswahl markieren
           </button>
-          <div className="w-3 h-3 bg-zinc-900 rotate-45 absolute -bottom-1.5 left-1/2 -translate-x-1/2 border-r border-b border-zinc-700"></div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* Toolbar */}
@@ -379,20 +398,21 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
                 isGeneratingAudio ? (
                     <div className="flex items-center justify-center gap-2 px-4 py-1 text-sm font-bold text-zinc-900 w-full">
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Generiere Audio...</span>
+                        <span>Wird vorbereitet …</span>
                     </div>
                 ) : (
                     <>
                         <select 
+                        aria-label="Stimme zum Vorlesen"
                         value={selectedVoice}
                         onChange={(e) => setSelectedVoice(e.target.value)}
                         className="bg-transparent text-xs font-bold text-zinc-600 py-1 pl-1 pr-1 focus:outline-hidden cursor-pointer border-none"
                         >
-                        <option value="Fenrir">Fenrir (Tief)</option>
-                        <option value="Charon">Charon (Tief)</option>
-                        <option value="Puck">Puck (Mittel)</option>
-                        <option value="Kore">Kore (Weiblich)</option>
-                        <option value="Zephyr">Zephyr (Weiblich)</option>
+                        <option value="Fenrir">Tiefe Stimme 1</option>
+                        <option value="Charon">Tiefe Stimme 2</option>
+                        <option value="Puck">Mittlere Stimme</option>
+                        <option value="Kore">Weibliche Stimme 1</option>
+                        <option value="Zephyr">Weibliche Stimme 2</option>
                         </select>
                         <button 
                         onClick={handleInitializeAudio}
@@ -463,22 +483,15 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
             )}
           </div>
 
-          <div className="h-6 w-px bg-zinc-300 hidden md:block"></div>
-
-          <div className="flex gap-2">
-            <button 
-                onClick={handleExportPDF} 
-                disabled={isExporting}
-                className="p-2 text-zinc-600 bg-white border border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 transition-colors disabled:opacity-50"
-                title="Als PDF speichern"
-            >
-                {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+          <div className="flex flex-wrap gap-2">
+            <button onClick={handleExportPDF} disabled={isExporting} className={toolBtn}>
+              {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} PDF
             </button>
-            <button onClick={copyToClipboard} className="p-2 text-zinc-600 bg-white border border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 transition-colors" title="HTML Kopieren">
-                <Copy className="w-4 h-4" />
+            <button onClick={copyToClipboard} className={toolBtn}>
+              <Copy className="w-4 h-4" /> Kopieren
             </button>
-            <button onClick={handleMailTo} className="p-2 text-zinc-600 bg-white border border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 transition-colors" title="Per E-Mail teilen">
-                <Share2 className="w-4 h-4" />
+            <button onClick={handleMailTo} className={toolBtn}>
+              <Share2 className="w-4 h-4" /> E-Mail
             </button>
           </div>
         </div>
@@ -489,7 +502,7 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
         {/* Hero Section */}
         <div className="max-w-4xl mx-auto px-4 pt-16 pb-12 text-center border-b-2 border-zinc-900 mb-12">
             <span className="inline-block text-zinc-500 text-xs font-bold uppercase tracking-widest mb-6">Künstliche Intelligenz</span>
-            <h1 className="text-5xl md:text-7xl font-black text-zinc-900 editorial-headline tracking-tight leading-none mb-8 uppercase">
+            <h1 className="text-3xl sm:text-5xl md:text-7xl font-black text-zinc-900 editorial-headline tracking-tight leading-[1.05] mb-8 uppercase hyphens-auto break-words">
               {report.title}
             </h1>
             <p className="editorial-text text-xl md:text-2xl leading-relaxed text-zinc-700 max-w-3xl mx-auto italic">
@@ -567,7 +580,7 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
             AI Scout Agent • Recherche für Bildung & Führung
           </div>
           <div className="text-zinc-400 text-[10px] text-center max-w-lg">
-            Jeder Eintrag wird mit den Treffern der Websuche abgeglichen. „Belegt" heißt: Die Suche stützt den Eintrag. Es ersetzt nicht den eigenen Blick in die Quelle, bevor etwas weitergegeben wird.
+            Jeder Eintrag wird mit den Treffern der Websuche abgeglichen. „Belegt“ heißt: Die Suche stützt den Eintrag. Es ersetzt nicht den eigenen Blick in die Quelle, bevor etwas weitergegeben wird.
           </div>
         </div>
       </div>

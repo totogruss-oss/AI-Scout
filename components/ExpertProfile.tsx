@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowLeft, AtSign, BookOpen, CheckCircle, Circle, Database, ExternalLink, Github, Globe,
-  GraduationCap, Linkedin, Mic, Newspaper, Pencil, Plus, RefreshCw, Rss, Save, Sparkles,
+  ArrowLeft, AtSign, BookOpen, CheckCircle, Circle, ExternalLink, Github, Globe,
+  GraduationCap, Linkedin, Mic, Newspaper, Pencil, Plus, RefreshCw, Rss, Save,
   Trash2, Twitter, User, X, Youtube, AlertTriangle,
 } from 'lucide-react';
 import { DataOrigin, Expert, ExpertCategory, ExpertLink, ExpertLinkType, Report, ReportItem } from '../types';
@@ -13,12 +13,10 @@ import { EXPERT_CATEGORIES } from '../constants';
 interface ExpertProfileProps {
   expert: Expert;
   reports: Report[];
-  isEnriching: boolean;
-  isResearching: boolean;
+  isUpdating: boolean;
   onClose: () => void;
   onSave: (expert: Expert) => void;
-  onEnrichOpenData: (expert: Expert) => void;
-  onResearch: (expert: Expert) => void;
+  onUpdate: (expert: Expert) => void;
   onToggleActive: (expert: Expert) => void;
 }
 
@@ -67,7 +65,7 @@ const SectionTitle: React.FC<{ children: React.ReactNode; origin?: DataOrigin }>
 const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('de-DE') : 'Nie');
 
 export const ExpertProfile: React.FC<ExpertProfileProps> = ({
-  expert, reports, isEnriching, isResearching, onClose, onSave, onEnrichOpenData, onResearch, onToggleActive,
+  expert, reports, isUpdating, onClose, onSave, onUpdate, onToggleActive,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<Expert>(expert);
@@ -80,6 +78,17 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
     if (!isEditing) setDraft(expert);
     setImgFailed(false);
   }, [expert, isEditing]);
+
+  // Escape schließt das Profil – außer beim Bearbeiten (sonst gingen Eingaben verloren) oder wenn ein Dialog darüberliegt.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || isEditing) return;
+      if (document.querySelector('dialog[open], [role="dialog"]')) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isEditing, onClose]);
 
   const mentions = useMemo(() => {
     const items: (ReportItem & { reportDate: string })[] = [];
@@ -117,7 +126,7 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
   const saveDraft = () => {
     const imageChanged = (draft.imageUrl || '') !== (expert.imageUrl || '');
     // Nur Löschungen sperren die Links: sonst kämen gelöschte Links beim nächsten Abgleich zurück.
-    // Neu hinzugefügte Links sind als „manuell" ohnehin vor Überschreiben geschützt.
+    // Neu hinzugefügte Links sind als „manuell“ ohnehin vor Überschreiben geschützt.
     const draftUrls = new Set((draft.links || []).map(l => l.url));
     const linksChanged = (expert.links || []).some(l => !draftUrls.has(l.url));
     const bioChanged = (draft.bio || '') !== (expert.bio || '');
@@ -143,8 +152,8 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
       {/* Aktionsleiste */}
       <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b-2 border-zinc-900">
         <div className="max-w-5xl mx-auto px-4 md:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-          <button onClick={onClose} className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-zinc-700 hover:text-zinc-900">
-            <ArrowLeft className="w-4 h-4" /> Zur Expertenliste
+          <button onClick={onClose} className="flex items-center gap-2 py-2 text-sm font-bold text-zinc-700 hover:text-zinc-900">
+            <ArrowLeft className="w-4 h-4" /> Zurück zur Liste
           </button>
           <div className="flex flex-wrap items-center gap-2">
             {isEditing ? (
@@ -159,25 +168,16 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
             ) : (
               <>
                 <button
-                  onClick={() => onEnrichOpenData(expert)}
-                  disabled={isEnriching}
-                  title="Verifizierte Links, Bild und Kurzbiografie aus Wikidata/Wikipedia laden"
-                  className="flex items-center gap-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-300 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-700 disabled:opacity-50"
+                  onClick={() => onUpdate(expert)}
+                  disabled={isUpdating}
+                  title="Lädt Bild und Links aus Wikipedia und recherchiert den aktuellen Stand zur Person"
+                  className="flex items-center gap-2 bg-white hover:bg-zinc-100 border-2 border-zinc-900 px-3 py-2 text-sm font-bold text-zinc-900 disabled:opacity-50"
                 >
-                  {isEnriching ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
-                  Wikidata abgleichen
+                  <RefreshCw className={`w-4 h-4 ${isUpdating ? 'animate-spin' : ''}`} />
+                  {isUpdating ? 'Wird aktualisiert …' : 'Profil aktualisieren'}
                 </button>
-                <button
-                  onClick={() => onResearch(expert)}
-                  disabled={isResearching}
-                  title="Ausführliches Dossier per KI-Websuche erstellen"
-                  className="flex items-center gap-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-300 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-700 disabled:opacity-50"
-                >
-                  {isResearching ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  {isResearching ? 'Recherchiere…' : 'KI-Dossier'}
-                </button>
-                <button onClick={() => setIsEditing(true)} className="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white px-3 py-2 text-[10px] font-bold uppercase tracking-widest">
-                  <Pencil className="w-3.5 h-3.5" /> Bearbeiten
+                <button onClick={() => setIsEditing(true)} className="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border-2 border-zinc-900 text-white px-3 py-2 text-sm font-bold">
+                  <Pencil className="w-4 h-4" /> Bearbeiten
                 </button>
               </>
             )}
@@ -207,20 +207,20 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
             <figcaption className="mt-2 text-[10px] leading-snug text-zinc-400 break-words">
               {expert.imageUrl && !imgFailed
                 ? <>Bild: {expert.imageCredit || ORIGIN_LABELS[expert.imageOrigin || 'manuell']}</>
-                : 'Kein Bild – „Wikidata abgleichen" oder Bild-URL eintragen.'}
+                : 'Noch kein Bild. „Profil aktualisieren“ sucht eines.'}
             </figcaption>
           </figure>
 
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-3">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Experten-Dossier</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Profil</span>
               {expert.category && (
                 <span className="text-[10px] font-bold uppercase tracking-widest bg-zinc-900 text-white px-2 py-0.5">{expert.category}</span>
               )}
               <button
                 onClick={() => onToggleActive(expert)}
                 className={`flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 border ${expert.active ? 'border-zinc-900 text-zinc-900' : 'border-zinc-300 text-zinc-400'}`}
-                title="Im Research berücksichtigen?"
+                title="Kommt die Person in ausführlichen Berichten vor?"
               >
                 {expert.active ? <CheckCircle className="w-3 h-3" /> : <Circle className="w-3 h-3" />}
                 {expert.active ? 'Wird beobachtet' : 'Pausiert'}
@@ -282,7 +282,7 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
                         );
                       })}
                     </div>
-                    <p className="text-[11px] text-amber-800 mt-2">Unter „Bearbeiten" kannst du Vorschläge bestätigen oder löschen.</p>
+                    <p className="text-[11px] text-amber-800 mt-2">Unter „Bearbeiten“ kannst du Vorschläge bestätigen oder löschen.</p>
                   </div>
                 )}
               </div>
@@ -373,7 +373,7 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
               <section>
                 <SectionTitle origin={expert.bio ? expert.bioOrigin : undefined}>Biografie</SectionTitle>
                 <p className="editorial-text text-lg md:text-xl leading-relaxed text-zinc-800 whitespace-pre-line">
-                  {expert.bio || expert.description || 'Noch keine Biografie. „Wikidata abgleichen" lädt den Wikipedia-Auszug, „KI-Dossier" erstellt eine ausführliche Recherche.'}
+                  {expert.bio || expert.description || 'Noch keine Biografie. „Profil aktualisieren“ trägt sie zusammen.'}
                 </p>
                 {expert.bio && expert.bioOrigin === 'wikipedia' && expert.wikipediaTitle && (
                   <a
@@ -389,7 +389,7 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
               <section>
                 <SectionTitle origin={expert.relevance ? 'ki' : undefined}>Relevanz im KI-Sektor</SectionTitle>
                 <p className="editorial-text text-lg leading-relaxed text-zinc-800">
-                  {expert.relevance || 'Noch keine Einschätzung. Erstelle ein KI-Dossier.'}
+                  {expert.relevance || 'Noch keine Einschätzung. „Profil aktualisieren“ erstellt eine.'}
                 </p>
               </section>
 
@@ -444,12 +444,12 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
                 <h4 className="text-xs font-bold uppercase tracking-widest text-zinc-900 mb-3">Im AI Scout</h4>
                 <div className="flex items-baseline gap-2">
                   <span className="text-4xl font-black text-zinc-900">{mentions.length}</span>
-                  <span className="text-xs uppercase tracking-widest text-zinc-500">Erwähnungen in {reports.length} Reports</span>
+                  <span className="text-xs uppercase tracking-widest text-zinc-500">Erwähnungen in {reports.length} {reports.length === 1 ? 'Bericht' : 'Berichten'}</span>
                 </div>
                 {mentions.length === 0 ? (
                   <p className="text-sm text-zinc-500 mt-3">
                     {reports.length === 0
-                      ? 'Noch keine Reports vorhanden.'
+                      ? 'Noch keine Berichte vorhanden.'
                       : 'Bisher kein Treffer – ein Hinweis, ob sich das Beobachten lohnt.'}
                   </p>
                 ) : (
@@ -492,7 +492,7 @@ export const ExpertProfile: React.FC<ExpertProfileProps> = ({
                   <a className="underline" href={`https://www.wikidata.org/wiki/${expert.wikidataId}`} target="_blank" rel="noopener noreferrer">{expert.wikidataId}</a>
                 ) : 'nicht verknüpft'}</div>
                 <div>Abgleich offene Daten: {formatDate(expert.enrichedAt)}</div>
-                <div>KI-Dossier: {formatDate(expert.lastUpdated)}</div>
+                <div>KI-Recherche: {formatDate(expert.lastUpdated)}</div>
                 {(expert.manualOverrides?.imageUrl || expert.manualOverrides?.links) && (
                   <div className="flex items-center gap-1"><X className="w-3 h-3" /> Manuell gesperrt: {[
                     expert.manualOverrides?.imageUrl && 'Bild', expert.manualOverrides?.links && 'Links',

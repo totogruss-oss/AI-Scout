@@ -46,7 +46,7 @@ const triggerDownload = (href: string, fileName: string) => {
 const formatCheckedAt = (iso?: string) =>
   iso ? new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
 
-/** „2030 · hoch" bzw. Platzhalter, wenn keine Angabe vorliegt. */
+/** „2030 · hoch“ bzw. Platzhalter, wenn keine Angabe vorliegt. */
 const describePosition = (f?: ExpertForecast) =>
   f ? `${f.year ?? 'ohne Jahr'} · ${RISK_LABELS[f.risk]}` : 'noch nicht auf der Karte';
 
@@ -75,7 +75,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
     .sort((a, b) => VERIFICATION_ORDER[a.verification ?? 'unbelegt'] - VERIFICATION_ORDER[b.verification ?? 'unbelegt'] || dateValue(b.date) - dateValue(a.date)),
   [statements, expertById]);
   // Sammel-Übernahme nur für unauffällige Fälle: belegt, ohne Warnhinweis, Person schon auf der Karte.
-  // „Belegt" heißt nur, dass die Aussage existiert – nicht, dass Jahr und Stufe richtig gedeutet sind.
+  // „Belegt“ heißt nur, dass die Aussage existiert – nicht, dass Jahr und Stufe richtig gedeutet sind.
   const safeProposalIds = proposals
     .filter(p => p.verification === 'belegt' && reviewWarnings(p).length === 0 && forecastById.has(p.expertId))
     .map(p => p.id);
@@ -206,7 +206,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
                 ? 'Sucht gerade nach neuen Aussagen …'
                 : proposals.length
                   ? `${proposals.length} neue ${proposals.length === 1 ? 'Aussage wartet' : 'Aussagen warten'} auf deine Prüfung.`
-                  : 'Keine offenen Vorschläge. Läuft automatisch nach jedem Deep Research mit.'}
+                  : 'Keine offenen Vorschläge. Läuft automatisch nach jedem ausführlichen Bericht mit.'}
             </p>
             {watch.error && !watch.running && <p className="text-xs text-red-700 mt-1">{watch.error}</p>}
           </div>
@@ -283,8 +283,9 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
         )}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <figure className="border border-zinc-300 p-3 sm:p-5" style={{ background: C.paper }}>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <figure className="min-w-0 border border-zinc-300 p-3 sm:p-5" style={{ background: C.paper }}>
+          <p className="sm:hidden mb-2 text-sm text-zinc-700">Zum Weiterschauen seitlich wischen. Tippe auf einen Namen für Details.</p>
           <div className="overflow-x-auto">
           <svg
             ref={svgRef}
@@ -453,8 +454,8 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
       <section className="border-t border-zinc-200 pt-6 grid gap-6 md:grid-cols-2 text-sm text-zinc-700">
         <div className="space-y-2">
           <h3 className="font-mono text-[11px] uppercase tracking-widest text-zinc-500">So ist die Karte zu lesen</h3>
-          <p>Eine Jahreszahl steht nur, wenn die Person einen Zeitpunkt selbst genannt hat; bei Spannen gilt die Mitte. „Transformative KI" heißt dabei nicht für alle dasselbe: AGI, „powerful AI" oder vollständig automatisierte KI-Forschung. Die Karte zeigt Tendenzen, keinen exakten Vergleich.</p>
-          <p>Der Prognose-Wächter sucht nach jedem Deep Research nach neuen Aussagen. Neue Funde verändern die Karte erst, wenn du sie übernimmst. Frühere Positionen bleiben als gestrichelte Spur sichtbar. Kuratierte Ausgangsdaten: Stand {formatSourceDate(FORECASTS_AS_OF)}.</p>
+          <p>Eine Jahreszahl steht nur, wenn die Person einen Zeitpunkt selbst genannt hat; bei Spannen gilt die Mitte. „Transformative KI“ heißt dabei nicht für alle dasselbe: AGI, „powerful AI“ oder vollständig automatisierte KI-Forschung. Die Karte zeigt Tendenzen, keinen exakten Vergleich.</p>
+          <p>Der Prognose-Wächter sucht nach jedem ausführlichen Bericht nach neuen Aussagen. Neue Funde verändern die Karte erst, wenn du sie übernimmst. Frühere Positionen bleiben als gestrichelte Spur sichtbar. Kuratierte Ausgangsdaten: Stand {formatSourceDate(FORECASTS_AS_OF)}.</p>
         </div>
         <div className="space-y-2">
           <h3 className="font-mono text-[11px] uppercase tracking-widest text-zinc-500">Stufen der Risiko-Achse</h3>

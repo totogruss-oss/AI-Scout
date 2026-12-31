@@ -1,18 +1,18 @@
 # AI Scout
 
-Persönlicher Research-Agent, der die Arbeit ausgewählter KI-Expertinnen und -Experten beobachtet und in Quick Scans, Deep-Research-Berichten und einer Wissensdatenbank aufbereitet. Grundlage ist Googles Gemini mit Google-Suche.
+Persönlicher Research-Agent, der die Arbeit ausgewählter KI-Expertinnen und -Experten beobachtet und in Kurzüberblicken, ausführlichen Berichten und einem durchsuchbaren Archiv aufbereitet. Grundlage ist Googles Gemini mit Google-Suche.
 
 ## Eigener API-Key (Bring Your Own Key)
 
-AI Scout enthält **keinen** API-Key. Jede Person hinterlegt ihren eigenen Gemini-Key direkt in der App (Schlüssel-Symbol oben rechts).
+AI Scout enthält **keinen** API-Key. Jede Person hinterlegt ihren eigenen Gemini-Key direkt in der App (**Einstellungen → Google-Schlüssel**, oben rechts). Die App führt in drei Schritten durch die Einrichtung und prüft den Key vor dem Speichern bei Google.
 
-- Einen kostenlosen Key gibt es bei [Google AI Studio](https://aistudio.google.com/app/apikey). Für Deep Research mit dem Pro-Modell können Kosten entstehen; diese laufen über das eigene Google-Konto.
+- Einen kostenlosen Key gibt es bei [Google AI Studio](https://aistudio.google.com/app/apikey). Für ausführliche Berichte und Profil-Recherchen können Kosten entstehen; diese laufen über das eigene Google-Konto.
 - Der Key wird nur im Browser gespeichert und ausschließlich an Google gesendet. Es gibt keinen eigenen Server und keine Benutzerkonten.
-- **Standard:** Der Key gilt nur für die aktuelle Sitzung und wird beim Schließen des Tabs automatisch gelöscht.
-- **Optional:** „Auf diesem Gerät merken“ speichert den Key dauerhaft im Browser. Das sollte nur auf eigenen, privaten Geräten genutzt werden. Die Verantwortung dafür liegt bei der nutzenden Person.
+- **Geteiltes oder schulisches Gerät:** Der Key gilt nur für die aktuelle Sitzung und wird beim Schließen des Tabs gelöscht. Im Browser ist das vorausgewählt.
+- **Eigenes Gerät:** Der Key bleibt dauerhaft im Browser gespeichert. In der installierten App ist das vorausgewählt. Die Verantwortung dafür liegt bei der nutzenden Person.
 - Empfehlung: In Google AI Studio ein Ausgabenlimit setzen.
 
-## Wie Deep Research prüft
+## Wie der ausführliche Bericht geprüft wird
 
 Der Bericht entsteht in drei Schritten:
 
@@ -28,6 +28,10 @@ Der Bericht entsteht in drei Schritten:
 
 Der **Prüfbericht** unter der Einleitung zeigt, zu wie vielen Personen gesucht wurde, was aussortiert wurde und für wen die Suche fehlgeschlagen ist.
 
+**Abbrechen** stoppt die Recherche: Es starten keine weiteren Anfragen. Anfragen, die in diesem Moment schon laufen, kann Google trotzdem noch berechnen.
+
+Der **Kurzüberblick** ist davon unabhängig: Er sucht allgemein nach KI-Nachrichten der letzten ein bis zwei Tage, nicht nach den Personen der Liste.
+
 Grenzen: „Belegt“ heißt, dass die Suche den Eintrag stützt, nicht, dass jede Aussage stimmt. Beiträge auf X und LinkedIn erfasst die Google-Suche nur lückenhaft. Vor dem Weitergeben eines Eintrags gehört der eigene Blick in die Quelle dazu.
 
 Für die Suche braucht der API-Key ein Kontingent für „Grounding with Google Search“. Meldet die App ein erschöpftes Kontingent, lässt sich das unter [ai.dev/rate-limit](https://ai.dev/rate-limit) prüfen.
@@ -40,13 +44,13 @@ Der Reiter **Landkarte** zeigt, wann die Expert:innen transformative KI erwarten
 - **Gestrichelte Spur:** frühere Aussagen derselben Person. So wird sichtbar, wie sich Prognosen verschieben.
 - **Blasser Punkt:** Die neueste belegte Aussage ist älter als sechs Monate.
 
-Der **Prognose-Wächter** sucht nach jedem Deep Research (und auf Knopfdruck) nach neuen Aussagen aller aktiven Personen. Er prüft Funde wie Deep Research gegen die Treffer der Google-Suche und legt sie als Vorschlag in den Eingang der Landkarte. Die Karte ändert sich erst, wenn ein Vorschlag übernommen wird. Wie Deep Research braucht der Wächter ein Kontingent für „Grounding with Google Search“.
+Der **Prognose-Wächter** sucht nach jedem ausführlichen Bericht (und auf Knopfdruck) nach neuen Aussagen aller aktiven Personen. Er prüft Funde wie beim ausführlichen Bericht gegen die Treffer der Google-Suche und legt sie als Vorschlag in den Eingang der Landkarte. Die Karte ändert sich erst, wenn ein Vorschlag übernommen wird. Wie der ausführliche Bericht braucht der Wächter ein Kontingent für „Grounding with Google Search“.
 
 Über **PNG** und **SVG** lässt sich die Karte herunterladen, etwa zur Weiterverarbeitung in Canva.
 
 ## Daten sichern und auf mehreren Geräten nutzen
 
-Recherchen, Markierungen und die Expertenliste liegen zunächst nur im Browser. Über das Symbol **Daten & Sicherung** (oben rechts) gibt es drei Wege:
+Recherchen, Markierungen und die Expertenliste liegen zunächst nur im Browser. Unter **Einstellungen → Daten & Sicherung** (oben rechts) gibt es drei Wege:
 
 | Weg | Funktioniert auf | Hinweis |
 |---|---|---|
@@ -75,7 +79,7 @@ npm install
 npm run dev
 ```
 
-Danach `http://localhost:3000` öffnen und den eigenen Key über das Schlüssel-Symbol hinterlegen. Eine `.env`-Datei wird nicht mehr benötigt.
+Danach `http://localhost:3000` öffnen und den eigenen Key unter „Einstellungen“ hinterlegen. Eine `.env`-Datei wird nicht mehr benötigt.
 
 Tests ausführen (Prüflogik und Ablauf der Recherche, ohne echte API-Aufrufe):
 

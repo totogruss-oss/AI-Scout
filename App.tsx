@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ExpertList } from './components/ExpertList';
 import { Newsletter } from './components/Newsletter';
 import { KnowledgeBase } from './components/KnowledgeBase';
@@ -11,12 +11,16 @@ import { Expert, Report, AppState, Highlight, ForecastStatement } from './types'
 import { ADDED_EXPERT_IDS, CURATION_VERSION, INITIAL_EXPERTS, REMOVED_EXPERT_IDS } from './constants';
 import { LEGACY_HANDLE_FIXES, LEGACY_IMAGE_URLS, LEGACY_WRONG_WIKIDATA_IDS, LEGACY_WRONG_WIKIPEDIA_TITLES } from './legacyData';
 import { mergeLinks } from './services/profileService';
-import { Sparkles, CalendarClock, Play, Menu, User, Zap, Bookmark, ExternalLink, Calendar } from 'lucide-react';
+import { Archive, Bookmark, Calendar, ExternalLink, Map as MapIcon, Menu, Newspaper, Settings, Sparkles, Users, Zap } from 'lucide-react';
 import { RelativeTimeBadge } from './components/RelativeTimeBadge';
 import { Sidebar } from './components/Sidebar';
 import { ApiKeyDialog } from './components/ApiKeyDialog';
-import { KeyRound, DatabaseBackup } from 'lucide-react';
 import { DataSyncDialog } from './components/DataSyncDialog';
+import { SettingsDialog } from './components/SettingsDialog';
+import { ResearchProgress } from './components/ResearchProgress';
+import { ExampleReport } from './components/ExampleReport';
+import { NotificationHost, askConfirm, notify } from './components/Notifications';
+import { RESEARCH_WINDOW_DAYS } from './services/reportPipeline';
 import { useDataSync } from './hooks/useDataSync';
 import { BackupData, pickBackupData } from './services/backupService';
 import { getApiKey, MissingApiKeyError, KEY_CHANGED_EVENT, KEY_REQUIRED_EVENT } from './services/apiKeyStore';
@@ -117,6 +121,7 @@ const loadState = (): AppState => {
     // Ensure we don't load a stuck generating state
     parsed.isGenerating = false;
     parsed.progressMessage = '';
+    parsed.progressFraction = undefined;
     return parsed;
   }
   return {
@@ -132,19 +137,36 @@ const loadState = (): AppState => {
   };
 };
 
+type Tab = 'dashboard' | 'experts' | 'map' | 'archive';
+type ResearchType = 'quick' | 'deep';
+
+const TABS: { id: Tab; label: string; Icon: typeof Newspaper }[] = [
+  { id: 'dashboard', label: 'Start', Icon: Newspaper },
+  { id: 'experts', label: 'Expert:innen', Icon: Users },
+  { id: 'map', label: 'Landkarte', Icon: MapIcon },
+  { id: 'archive', label: 'Archiv', Icon: Archive },
+];
+
 export default function App() {
   const [state, setState] = useState<AppState>(loadState());
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'experts' | 'map' | 'archive'>('dashboard');
+  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [hasKey, setHasKey] = useState<boolean>(() => !!getApiKey());
   const [keyDialog, setKeyDialog] = useState<{ open: boolean; reason?: string }>({ open: false });
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const runAbort = useRef<AbortController | null>(null);
+  /** Recherche, die ohne Schlüssel angeklickt wurde: startet nach dem Einrichten von selbst. */
+  const pendingRun = useRef<ResearchType | null>(null);
+
+  const openKeyDialog = (reason?: string) => setKeyDialog({ open: true, reason });
 
   // Key-Status beobachten; Dialog öffnen, sobald eine Funktion ohne Key aufgerufen wird
   useEffect(() => {
     const onChanged = () => setHasKey(!!getApiKey());
     const onRequired = () => setKeyDialog({
       open: true,
-      reason: 'Für diese Funktion brauchst du einen Gemini-API-Key. Bitte hinterlege ihn kurz, danach kannst du direkt weitermachen.'
+      reason: 'Für diese Funktion fragt AI Scout bei Google nach. Dafür brauchst du einmalig einen eigenen Schlüssel.'
     });
     window.addEventListener(KEY_CHANGED_EVENT, onChanged);
     window.addEventListener(KEY_REQUIRED_EVENT, onRequired);
@@ -197,17 +219,29 @@ export default function App() {
     }));
   };
 
-  const handleResetExperts = () => {
-    if(confirm(`Dies setzt deine Expertenliste auf die Standard-Liste (${INITIAL_EXPERTS.length} Expert:innen) zurück. Deine eigenen Änderungen gehen verloren. Fortfahren?`)) {
-        setState(prev => ({ ...prev, experts: INITIAL_EXPERTS }));
-    }
-  }
+  const handleResetExperts = async () => {
+    const ok = await askConfirm({
+      title: 'Standardliste wiederherstellen?',
+      text: `Deine Liste wird durch die ${INITIAL_EXPERTS.length} vorgegebenen Expert:innen ersetzt. Selbst hinzugefügte Personen und eigene Änderungen gehen verloren.`,
+      confirmLabel: 'Liste zurücksetzen',
+    });
+    if (!ok) return;
+    setState(prev => ({ ...prev, experts: INITIAL_EXPERTS }));
+    notify({ text: 'Die Standardliste ist wiederhergestellt.' });
+  };
 
   const handleSaveHighlight = (highlight: Highlight) => {
     setState(prev => ({
       ...prev,
       highlights: [highlight, ...prev.highlights]
     }));
+    notify({
+      text: 'Markierung gespeichert. Du findest sie im Archiv.',
+      action: {
+        label: 'Rückgängig',
+        onClick: () => setState(prev => ({ ...prev, highlights: prev.highlights.filter(h => h.id !== highlight.id) })),
+      },
+    });
   };
 
   /** Prognose-Wächter: sucht neue Aussagen und legt sie als Vorschläge in den Eingang der Landkarte. */
@@ -237,9 +271,9 @@ export default function App() {
       });
     } catch (e) {
       const error = e instanceof MissingApiKeyError
-        ? 'Kein API-Key hinterlegt.'
+        ? 'Kein Google-Schlüssel eingerichtet.'
         : isQuotaError(e)
-          ? 'Kontingent des API-Keys erschöpft (Google-Suche). Später erneut versuchen.'
+          ? 'Das Google-Kontingent deines Schlüssels ist erschöpft. Später erneut versuchen.'
           : 'Die Suche ist fehlgeschlagen. Später erneut versuchen.';
       setState(prev => ({ ...prev, forecastWatch: { ...prev.forecastWatch, running: false, error } }));
     }
@@ -255,87 +289,138 @@ export default function App() {
 
   const openProposals = (state.forecasts || []).filter((f: ForecastStatement) => f.status === 'vorschlag').length;
 
-  const handleRunResearch = async () => {
-    if (state.isGenerating) return;
+  const openTab = (tab: Tab) => {
+    setActiveTab(tab);
+    window.scrollTo(0, 0);
+  };
 
-    setState(prev => ({ ...prev, isGenerating: true, generatingType: 'deep', progressMessage: 'Initialisiere Deep Research...' }));
+  const showResult = (type: ResearchType) => {
+    setActiveTab('dashboard');
+    requestAnimationFrame(() => requestAnimationFrame(() =>
+      document.getElementById(type === 'quick' ? 'kurzueberblick' : 'bericht')?.scrollIntoView()
+    ));
+  };
+
+  const endRun = () => {
+    runAbort.current = null;
+    setState(prev => ({ ...prev, isGenerating: false, generatingType: undefined, progressMessage: '', progressFraction: undefined }));
+  };
+
+  const startResearch = async (type: ResearchType) => {
+    if (runAbort.current) return;
+    if (!getApiKey()) {
+      pendingRun.current = type;
+      openKeyDialog(`Fast geschafft: AI Scout sucht über Google. Dafür brauchst du einmalig einen eigenen Schlüssel. Danach startet dein ${type === 'quick' ? 'Kurzüberblick' : 'Bericht'} von selbst.`);
+      return;
+    }
+    if (type === 'deep' && !state.experts.some(e => e.active)) {
+      notify({
+        tone: 'error',
+        text: 'Du beobachtest gerade niemanden. Wähle zuerst mindestens eine Person aus.',
+        action: { label: 'Zu den Expert:innen', onClick: () => openTab('experts') },
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    runAbort.current = controller;
+    setState(prev => ({ ...prev, isGenerating: true, generatingType: type, progressMessage: 'Wird gestartet …', progressFraction: type === 'deep' ? 0 : undefined }));
+    // Nach einem Abbruch darf ein Nachzügler den Stand der nächsten Recherche nicht überschreiben.
+    const onProgress = (msg: string, fraction?: number) => {
+      if (!signal.aborted) setState(prev => ({ ...prev, progressMessage: msg, progressFraction: fraction }));
+    };
 
     try {
-      const report = await generateResearchReport(state.experts, (msg) => {
-        setState(prev => ({ ...prev, progressMessage: msg }));
-      });
-
-      setState(prev => ({
-        ...prev,
-        isGenerating: false,
-        generatingType: undefined,
-        reports: [report, ...prev.reports]
-      }));
-      setActiveTab('dashboard');
-      // Läuft im Hintergrund weiter; ein Fehler hier betrifft den Bericht nicht.
-      void handleForecastWatch();
-    } catch (e) {
-      setState(prev => ({
-        ...prev,
-        isGenerating: false,
-        generatingType: undefined,
-        progressMessage: ''
-      }));
-      if (!(e instanceof MissingApiKeyError)) {
-        alert(isQuotaError(e)
-          ? "Das Kontingent deines API-Keys ist erschöpft oder umfasst die Google-Suche nicht. Prüfe in Google AI Studio (ai.dev/rate-limit) dein Kontingent – für die Suche ist in der Regel ein Key mit hinterlegter Abrechnung nötig."
-          : "Es gab ein Problem bei der Recherche. Bitte überprüfe deinen API-Key (Schlüssel-Symbol oben rechts) oder versuche es später noch einmal.");
+      if (type === 'quick') {
+        const scan = await generateFastScan(onProgress, signal);
+        if (signal.aborted) return;
+        setState(prev => ({ ...prev, fastScans: [scan, ...prev.fastScans] }));
+      } else {
+        const report = await generateResearchReport(state.experts, onProgress, signal);
+        if (signal.aborted) return;
+        setState(prev => ({ ...prev, reports: [report, ...prev.reports] }));
+        // Läuft im Hintergrund weiter; ein Fehler hier betrifft den Bericht nicht.
+        void handleForecastWatch();
       }
+      endRun();
+      notify({
+        text: type === 'quick' ? 'Dein Kurzüberblick ist fertig.' : 'Dein ausführlicher Bericht ist fertig.',
+        action: { label: 'Jetzt lesen', onClick: () => showResult(type) },
+        sticky: true,
+      });
+    } catch (e) {
+      if (signal.aborted) return;
+      endRun();
+      if (e instanceof MissingApiKeyError) return;
+      notify(isQuotaError(e)
+        ? {
+            tone: 'error',
+            text: 'Google hat die Suche abgelehnt: Das Kontingent deines Schlüssels ist erschöpft oder umfasst die Google-Suche nicht. Dafür ist in der Regel eine Zahlungsart im Google-Konto nötig.',
+            action: { label: 'Kontingent bei Google ansehen', onClick: () => window.open('https://ai.dev/rate-limit', '_blank', 'noopener') },
+          }
+        : {
+            tone: 'error',
+            text: 'Die Recherche hat nicht geklappt. Prüfe deine Internetverbindung und versuche es noch einmal. Bleibt der Fehler, prüfe deinen Google-Schlüssel.',
+            action: { label: 'Schlüssel prüfen', onClick: () => openKeyDialog() },
+          });
     }
   };
 
-  const handleRunFastScan = async () => {
-    if (state.isGenerating) return;
+  const cancelResearch = () => {
+    runAbort.current?.abort();
+    endRun();
+    notify({ text: 'Recherche abgebrochen. Es werden keine weiteren Anfragen gestartet.' });
+  };
 
-    setState(prev => ({ ...prev, isGenerating: true, generatingType: 'quick', progressMessage: 'Starte Fast Scan...' }));
+  const closeKeyDialog = () => {
+    pendingRun.current = null;
+    setKeyDialog({ open: false });
+  };
 
-    try {
-      const scan = await generateFastScan((msg) => {
-        setState(prev => ({ ...prev, progressMessage: msg }));
-      });
-
-      setState(prev => ({
-        ...prev,
-        isGenerating: false,
-        generatingType: undefined,
-        fastScans: [scan, ...prev.fastScans]
-      }));
-      setActiveTab('dashboard');
-    } catch (e) {
-      setState(prev => ({
-        ...prev,
-        isGenerating: false,
-        generatingType: undefined,
-        progressMessage: ''
-      }));
-      if (!(e instanceof MissingApiKeyError)) {
-        alert(isQuotaError(e)
-          ? "Das Kontingent deines API-Keys ist erschöpft oder umfasst die Google-Suche nicht. Prüfe in Google AI Studio (ai.dev/rate-limit) dein Kontingent – für die Suche ist in der Regel ein Key mit hinterlegter Abrechnung nötig."
-          : "Es gab ein Problem beim Fast Scan. Bitte überprüfe deinen API-Key (Schlüssel-Symbol oben rechts) oder versuche es später noch einmal.");
-      }
-    }
+  const handleKeySaved = () => {
+    const next = pendingRun.current;
+    closeKeyDialog();
+    if (next) void startResearch(next);
+    else notify({ text: 'Dein Google-Schlüssel ist eingerichtet.' });
   };
 
   const latestReport = state.reports[0];
   const latestFastScan = state.fastScans[0];
   
-  // Check if report is due (older than 2 days)
-  const isUpdateDue = !latestReport || (Date.now() - new Date(latestReport.createdAt).getTime()) > (1000 * 60 * 60 * 24 * 2);
+  const isFirstVisit = !latestReport && !latestFastScan;
+  const archiveIsEmpty = state.reports.length === 0 && state.highlights.length === 0;
+  const activeExperts = state.experts.filter(e => e.active).length;
+  const needsAttention = !hasKey || sync.overall === 'needs-action';
 
   return (
-    <div className="min-h-screen bg-white text-zinc-900 font-sans selection:bg-zinc-200">
+    <div className={`min-h-screen bg-white text-zinc-900 font-sans selection:bg-zinc-200 ${state.isGenerating ? 'pb-48 sm:pb-28' : 'pb-20 sm:pb-0'}`}>
       <Sidebar isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} state={state} />
       <DataSyncDialog isOpen={syncOpen} onClose={() => setSyncOpen(false)} sync={sync} />
       <ApiKeyDialog
         isOpen={keyDialog.open}
         reason={keyDialog.reason}
-        onClose={() => setKeyDialog({ open: false })}
+        onClose={closeKeyDialog}
+        onSaved={handleKeySaved}
       />
+      {settingsOpen && (
+        <SettingsDialog
+          onClose={() => setSettingsOpen(false)}
+          hasKey={hasKey}
+          syncState={sync.overall}
+          onOpenKey={() => { setSettingsOpen(false); openKeyDialog(); }}
+          onOpenSync={() => { setSettingsOpen(false); setSyncOpen(true); }}
+        />
+      )}
+      <NotificationHost raised={state.isGenerating} />
+      {state.isGenerating && (
+        <ResearchProgress
+          type={state.generatingType ?? 'deep'}
+          message={state.progressMessage}
+          fraction={state.progressFraction}
+          onCancel={cancelResearch}
+        />
+      )}
       
       {/* Header */}
       <header className="border-b-2 border-zinc-900 bg-white sticky top-0 z-50">
@@ -347,80 +432,72 @@ export default function App() {
            </div>
         </div>
         <div className="max-w-7xl mx-auto px-4">
-          <div className="flex items-center justify-between h-20">
+          <div className="flex items-center justify-between h-16 sm:h-20">
             <button 
               onClick={() => setIsMenuOpen(true)}
-              className="flex items-center gap-2 text-zinc-900 hover:text-zinc-600 font-medium"
+              className="-ml-2.5 p-2.5 text-zinc-900 hover:text-zinc-600"
+              title="Quellen und Meilensteine"
+              aria-label="Quellen und Meilensteine öffnen"
             >
               <Menu className="w-6 h-6" />
             </button>
-            <div className="text-4xl md:text-5xl font-black editorial-headline tracking-tighter uppercase">
+            <div className="text-3xl sm:text-4xl md:text-5xl font-black editorial-headline tracking-tighter uppercase">
               AI Scout
             </div>
-            <div className="flex items-center gap-5">
             <button
-              onClick={() => setSyncOpen(true)}
-              className="relative text-zinc-900 hover:text-zinc-600"
-              title="Daten & Sicherung"
-              aria-label="Daten und Sicherung"
+              onClick={() => setSettingsOpen(true)}
+              className="relative -mr-2.5 p-2.5 flex items-center gap-2 text-sm font-bold text-zinc-900 hover:text-zinc-600"
+              aria-label={needsAttention ? 'Einstellungen, bitte prüfen' : 'Einstellungen'}
             >
-              <DatabaseBackup className="w-6 h-6" />
-              {sync.overall !== 'off' && (
-                <span
-                  className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${sync.overall === 'saved' ? 'bg-emerald-500' : 'bg-amber-500'}`}
-                />
-              )}
+              <span className="relative">
+                <Settings className="w-6 h-6" />
+                {needsAttention && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white bg-amber-500" />}
+              </span>
+              <span className="hidden md:inline">Einstellungen</span>
             </button>
-            <button
-              onClick={() => setKeyDialog({ open: true })}
-              className="relative text-zinc-900 hover:text-zinc-600"
-              title={hasKey ? 'API-Key hinterlegt: verwalten' : 'API-Key hinterlegen'}
-              aria-label={hasKey ? 'API-Key verwalten' : 'API-Key hinterlegen'}
-            >
-              <KeyRound className="w-6 h-6" />
-              <span
-                className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${hasKey ? 'bg-emerald-500' : 'bg-amber-500'}`}
-              />
-            </button>
-            </div>
           </div>
         </div>
-        <div className="border-t border-zinc-200">
-          <div className="max-w-7xl mx-auto px-4">
-            <nav className="flex justify-start sm:justify-center gap-4 sm:gap-8 py-3 overflow-x-auto">
-              <button 
-                onClick={() => setActiveTab('dashboard')} 
-                className={`text-xs uppercase tracking-widest font-bold whitespace-nowrap transition-colors ${activeTab === 'dashboard' ? 'text-zinc-900 border-b-2 border-zinc-900 pb-1' : 'text-zinc-500 hover:text-zinc-900 pb-1'}`}
+        <div className="border-t border-zinc-200 hidden sm:block">
+          <nav aria-label="Hauptbereiche" className="max-w-7xl mx-auto px-4 flex justify-center gap-8 py-3">
+            {TABS.map(({ id, label }) => (
+              <button
+                key={id}
+                onClick={() => openTab(id)}
+                aria-current={activeTab === id ? 'page' : undefined}
+                className={`text-sm font-bold whitespace-nowrap border-b-2 pb-1 transition-colors ${activeTab === id ? 'text-zinc-900 border-zinc-900' : 'text-zinc-600 border-transparent hover:text-zinc-900'}`}
               >
-                Dashboard
-              </button>
-              <button 
-                onClick={() => setActiveTab('experts')} 
-                className={`text-xs uppercase tracking-widest font-bold whitespace-nowrap transition-colors ${activeTab === 'experts' ? 'text-zinc-900 border-b-2 border-zinc-900 pb-1' : 'text-zinc-500 hover:text-zinc-900 pb-1'}`}
-              >
-                Experten ({state.experts.length})
-              </button>
-              <button 
-                onClick={() => setActiveTab('map')} 
-                className={`text-xs uppercase tracking-widest font-bold whitespace-nowrap transition-colors ${activeTab === 'map' ? 'text-zinc-900 border-b-2 border-zinc-900 pb-1' : 'text-zinc-500 hover:text-zinc-900 pb-1'}`}
-              >
-                Landkarte{openProposals > 0 && (
-                  <span className="ml-1.5 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-[#2F6B4F] text-white text-[10px] tracking-normal align-middle">{openProposals}</span>
+                {label}
+                {id === 'map' && openProposals > 0 && (
+                  <span className="ml-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#2F6B4F] text-white text-xs align-middle">{openProposals}</span>
                 )}
               </button>
-              <button 
-                onClick={() => setActiveTab('archive')} 
-                className={`text-xs uppercase tracking-widest font-bold whitespace-nowrap transition-colors ${activeTab === 'archive' ? 'text-zinc-900 border-b-2 border-zinc-900 pb-1' : 'text-zinc-500 hover:text-zinc-900 pb-1'}`}
-              >
-                Wissensdatenbank
-              </button>
-            </nav>
-          </div>
+            ))}
+          </nav>
         </div>
       </header>
 
+      {/* Handy: feste Leiste unten, alle Bereiche ohne Wischen erreichbar */}
+      <nav aria-label="Hauptbereiche" className="sm:hidden fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 bg-white border-t-2 border-zinc-900 pb-[env(safe-area-inset-bottom)]">
+        {TABS.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            onClick={() => openTab(id)}
+            aria-current={activeTab === id ? 'page' : undefined}
+            className={`h-16 flex flex-col items-center justify-center gap-1 text-xs font-bold ${activeTab === id ? 'bg-zinc-900 text-white' : 'text-zinc-600'}`}
+          >
+            <span className="relative">
+              <Icon className="w-5 h-5" />
+              {id === 'map' && openProposals > 0 && (
+                <span className="absolute -top-1.5 left-3.5 min-w-4 h-4 px-1 rounded-full bg-[#2F6B4F] text-white text-[11px] leading-4 text-center">{openProposals}</span>
+              )}
+            </span>
+            {label}
+          </button>
+        ))}
+      </nav>
+
       {/* Main Content */}
-      <main className={`${activeTab === 'map' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 py-12`}>
+      <main className={`${activeTab === 'map' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 py-8 sm:py-12`}>
         {storageFull && (
           <div className="mb-8 border-2 border-red-700 bg-red-50 px-5 py-4 text-sm text-red-900">
             <strong>Der Browser-Speicher ist voll.</strong> Neue Daten bleiben nur bis zum Schließen des Tabs erhalten.{' '}
@@ -436,84 +513,71 @@ export default function App() {
             <span>Deine Recherchen sind bisher nur in diesem Browser gespeichert.</span>
             <button
               onClick={() => setSyncOpen(true)}
-              className="shrink-0 font-bold text-xs uppercase tracking-widest underline underline-offset-4 hover:text-zinc-900"
+              className="shrink-0 self-start sm:self-auto font-bold text-sm underline underline-offset-4 hover:text-zinc-900"
             >
               Sicherung einrichten
             </button>
           </div>
         )}
         
-        {/* Progress Overlay */}
-        {state.isGenerating && (
-          <div className="fixed inset-0 bg-white/95 backdrop-blur-md flex flex-col items-center justify-center z-[100] text-zinc-900">
-            <div className="relative w-20 h-20 mb-10">
-              <div className="absolute inset-0 border-2 border-zinc-200 rounded-full"></div>
-              <div className="absolute inset-0 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin"></div>
-            </div>
-            <h2 className="text-4xl md:text-5xl editorial-headline font-black mb-4 uppercase tracking-tight">
-              {state.generatingType === 'quick' ? 'Quick Research läuft' : 'Deep Research läuft'}
-            </h2>
-            <p className="text-zinc-600 font-mono text-sm animate-pulse uppercase tracking-widest">{state.progressMessage}</p>
-            <div className="mt-12 max-w-md text-center text-lg text-zinc-600 border-y-2 border-zinc-900 bg-white p-6 italic editorial-text">
-              {state.generatingType === 'quick' 
-                ? `Der Agent scannt die neuesten Updates der ${state.experts.filter(e => e.active).length} Experten. Dies dauert ca. 10 Sekunden.`
-                : `Der Agent scannt Papers, Social Media und News der ${state.experts.filter(e => e.active).length} Experten. Das dauert etwa zwei bis drei Minuten.`
-              }
-            </div>
-            <button 
-              onClick={() => setState(prev => ({ ...prev, isGenerating: false, generatingType: undefined, progressMessage: '' }))}
-              className="mt-8 px-6 py-2 border-2 border-zinc-900 text-zinc-900 font-bold text-xs uppercase tracking-widest hover:bg-zinc-900 hover:text-white transition-colors"
-            >
-              Abbrechen
-            </button>
-          </div>
-        )}
-
-        {/* Dashboard View */}
+        {/* Startseite */}
         {activeTab === 'dashboard' && (
-          <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
-            {/* Action Bar / Hero */}
-            <div className="flex flex-col sm:flex-row justify-center gap-4 max-w-2xl mx-auto">
-              <button 
-                onClick={handleRunFastScan}
-                disabled={state.isGenerating}
-                className="flex-1 bg-white hover:bg-zinc-50 border-2 border-zinc-900 p-4 flex items-center justify-center gap-4 text-left transition-all group"
-              >
-                <div className="w-10 h-10 bg-zinc-100 rounded-full flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                  <Zap className="w-5 h-5 text-zinc-900" />
+          <div className="space-y-12">
+            <section>
+              {isFirstVisit && (
+                <div className="mb-8 sm:mb-10">
+                  <h1 className="editorial-headline font-black text-4xl sm:text-5xl leading-[1.1] text-balance">
+                    Bleib bei KI auf dem Laufenden, ohne alles selbst zu lesen.
+                  </h1>
+                  <p className="editorial-text text-lg sm:text-xl leading-relaxed text-zinc-700 mt-5 max-w-[60ch]">
+                    AI Scout sucht im Netz, was ausgewählte KI-Expert:innen veröffentlichen, prüft die Quellen und fasst das
+                    Wichtigste für dich zusammen.
+                  </p>
                 </div>
-                <div>
-                  <h3 className="text-lg font-black uppercase tracking-tight">Quick Research</h3>
-                  <p className="text-zinc-600 italic editorial-text text-sm">~10 Sekunden</p>
-                </div>
-              </button>
+              )}
 
-              <button 
-                onClick={handleRunResearch}
-                disabled={state.isGenerating}
-                className="flex-1 bg-zinc-900 hover:bg-zinc-800 text-white p-4 flex items-center justify-center gap-4 text-left transition-all group"
-              >
-                <div className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                  <Sparkles className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-black uppercase tracking-tight">Deep Research</h3>
-                  <p className="text-zinc-400 italic editorial-text text-sm">ca. 2–3 Minuten</p>
-                </div>
-              </button>
-            </div>
-
-            {!hasKey && (
-              <div className="max-w-2xl mx-auto -mt-6 text-center text-sm text-zinc-600 editorial-text italic">
-                Für die Recherchen brauchst du einen eigenen Gemini-API-Key.{' '}
+              <div className="grid sm:grid-cols-2 gap-4">
                 <button
-                  onClick={() => setKeyDialog({ open: true })}
-                  className="not-italic font-bold text-zinc-900 underline underline-offset-4 hover:text-zinc-600"
+                  onClick={() => startResearch('deep')}
+                  disabled={state.isGenerating}
+                  className="flex items-start gap-4 border-2 border-zinc-900 bg-zinc-900 text-white p-5 text-left hover:bg-zinc-800 transition-colors disabled:opacity-50"
                 >
-                  Jetzt hinterlegen
+                  <Sparkles className="w-6 h-6 shrink-0 mt-0.5" />
+                  <span>
+                    <span className="block text-lg font-black">Ausführlicher Bericht</span>
+                    <span className="block text-sm leading-relaxed text-zinc-200 mt-1">
+                      Was deine {activeExperts} Expert:innen in den letzten {RESEARCH_WINDOW_DAYS} Tagen veröffentlicht haben, mit geprüften Quellen.
+                    </span>
+                    <span className="block text-sm font-bold mt-2">Dauert 2 bis 3 Minuten</span>
+                  </span>
+                </button>
+                <button
+                  onClick={() => startResearch('quick')}
+                  disabled={state.isGenerating}
+                  className="flex items-start gap-4 border-2 border-zinc-900 bg-white p-5 text-left hover:bg-zinc-100 transition-colors disabled:opacity-50"
+                >
+                  <Zap className="w-6 h-6 shrink-0 mt-0.5" />
+                  <span>
+                    <span className="block text-lg font-black">Kurzüberblick</span>
+                    <span className="block text-sm leading-relaxed text-zinc-700 mt-1">
+                      Die wichtigsten KI-Nachrichten der letzten ein bis zwei Tage, unabhängig von deiner Personenliste.
+                    </span>
+                    <span className="block text-sm font-bold mt-2">Dauert etwa 10 Sekunden</span>
+                  </span>
                 </button>
               </div>
-            )}
+
+              {!hasKey && (
+                <p className="mt-4 text-sm leading-relaxed text-zinc-700">
+                  Vor der ersten Recherche richtest du einmalig einen Google-Schlüssel ein.{' '}
+                  <button onClick={() => openKeyDialog()} className="font-bold text-zinc-900 underline underline-offset-4 hover:text-zinc-600">
+                    In drei Schritten einrichten
+                  </button>
+                </p>
+              )}
+            </section>
+
+            {isFirstVisit && <ExampleReport />}
 
             {/* Highlights Section */}
             {state.highlights.length > 0 && (
@@ -560,7 +624,7 @@ export default function App() {
                 {state.highlights.length > 3 && (
                   <div className="mt-6 text-center">
                     <button 
-                      onClick={() => setActiveTab('archive')}
+                      onClick={() => openTab('archive')}
                       className="text-xs font-bold uppercase tracking-widest text-zinc-500 hover:text-zinc-900 transition-colors underline underline-offset-4"
                     >
                       Alle {state.highlights.length} Markierungen im Archiv ansehen
@@ -572,17 +636,17 @@ export default function App() {
 
             {/* Latest Fast Scan */}
             {latestFastScan && (
-              <div className="mb-12">
-                 <h2 className="text-3xl font-black uppercase tracking-tight mb-8 border-b-2 border-zinc-900 pb-4">Letzter Quick Research</h2>
+              <div id="kurzueberblick" className="mb-12 scroll-mt-44">
+                 <h2 className="text-3xl font-black uppercase tracking-tight mb-8 border-b-2 border-zinc-900 pb-4">Dein Kurzüberblick</h2>
                  <FastScanView scan={latestFastScan} />
               </div>
             )}
 
             {/* Latest Report */}
             {latestReport && (
-              <div>
-                 <h2 className="text-3xl font-black uppercase tracking-tight mb-8 border-b-2 border-zinc-900 pb-4">Letzter Deep Research</h2>
-                 <Newsletter report={latestReport} onSaveHighlight={handleSaveHighlight} />
+              <div id="bericht" className="scroll-mt-44">
+                 <h2 className="text-3xl font-black uppercase tracking-tight mb-8 border-b-2 border-zinc-900 pb-4">Dein ausführlicher Bericht</h2>
+                 <Newsletter key={latestReport.id} report={latestReport} highlights={state.highlights} onSaveHighlight={handleSaveHighlight} />
               </div>
             )}
           </div>
@@ -590,13 +654,8 @@ export default function App() {
 
         {/* Experts Tab */}
         {activeTab === 'experts' && (
-          <div className="max-w-3xl mx-auto space-y-4">
-            <div className="flex justify-end">
-                <button onClick={handleResetExperts} className="text-xs text-slate-400 hover:text-red-600 underline">
-                    Liste auf Standard ({INITIAL_EXPERTS.length}) zurücksetzen
-                </button>
-            </div>
-            <ExpertList experts={state.experts} setExperts={handleUpdateExperts} reports={state.reports} />
+          <div className="max-w-3xl mx-auto">
+            <ExpertList experts={state.experts} setExperts={handleUpdateExperts} reports={state.reports} onReset={handleResetExperts} />
           </div>
         )}
 
@@ -615,7 +674,22 @@ export default function App() {
         {/* Knowledge Base / Archive Tab */}
         {activeTab === 'archive' && (
           <div className="max-w-5xl mx-auto">
+            {archiveIsEmpty ? (
+              <div className="py-8 sm:py-16 max-w-xl">
+                <h1 className="editorial-headline font-black text-4xl sm:text-5xl">Dein Archiv ist noch leer</h1>
+                <p className="editorial-text text-lg leading-relaxed text-zinc-700 mt-4">
+                  Hier sammeln sich deine Berichte und Markierungen. Du kannst sie später durchsuchen und dem Assistenten Fragen dazu stellen.
+                </p>
+                <button
+                  onClick={() => openTab('dashboard')}
+                  className="mt-6 px-5 py-3 bg-zinc-900 text-white text-sm font-bold hover:bg-zinc-800"
+                >
+                  Zum ersten Bericht
+                </button>
+              </div>
+            ) : (
              <KnowledgeBase reports={state.reports} experts={state.experts} highlights={state.highlights} onSaveHighlight={handleSaveHighlight} />
+            )}
           </div>
         )}
 

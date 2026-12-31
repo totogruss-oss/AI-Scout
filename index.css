@@ -44,6 +44,36 @@
   }
 }
 
+/* Handy: Markieren-Knopf fest über der Navigation statt unter dem Auswahlmenü des Systems */
+@media (pointer: coarse) {
+  .selection-action {
+    position: fixed;
+    top: auto !important;
+    left: 50% !important;
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+    translate: -50% 0;
+  }
+}
+
+/* Fortschritt ohne messbaren Stand */
+.progress-unknown {
+  animation: progress-unknown 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes progress-unknown {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-unknown { animation: none; width: 100%; opacity: 0.6; }
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-zinc-900);
+    outline-offset: 2px;
+  }
+}
+
 /* Custom Scrollbar for light theme */
 ::-webkit-scrollbar {
   width: 8px;

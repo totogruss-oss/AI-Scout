@@ -1,7 +1,7 @@
 import React from 'react';
 import Markdown from 'react-markdown';
 import { FastScanResult } from '../types';
-import { Zap, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 
 interface FastScanViewProps {
   scan: FastScanResult;
@@ -9,18 +9,7 @@ interface FastScanViewProps {
 
 export const FastScanView: React.FC<FastScanViewProps> = ({ scan }) => {
   return (
-    <div className="bg-zinc-50 border-2 border-zinc-900 p-8 md:p-10 relative">
-      <div className="absolute top-0 right-0 bg-zinc-900 text-white px-4 py-1 text-[10px] font-bold uppercase tracking-widest">
-        Fast Scan
-      </div>
-      
-      <div className="flex items-center gap-3 mb-6">
-        <Zap className="w-6 h-6 text-zinc-900" />
-        <h2 className="text-2xl md:text-3xl editorial-headline font-black text-zinc-900 uppercase tracking-tight">
-          KI-News Update
-        </h2>
-      </div>
-      
+    <div className="bg-zinc-50 border-2 border-zinc-900 p-5 sm:p-8 md:p-10">
       <div className="text-xs font-bold text-zinc-500 uppercase tracking-widest mb-8 pb-4 border-b-2 border-zinc-900">
         {new Date(scan.createdAt).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })} Uhr
       </div>
