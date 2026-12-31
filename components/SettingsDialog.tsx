@@ -43,10 +43,10 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ onClose, hasKey,
       aria-labelledby="settings-title"
       onCancel={e => { e.preventDefault(); onClose(); }}
       onClick={e => e.target === ref.current && onClose()}
-      className="m-auto w-[calc(100%-2rem)] max-w-md border-2 border-zinc-900 bg-white p-0 text-zinc-900 shadow-2xl backdrop:bg-zinc-900/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-md border border-zinc-300 bg-paper p-0 text-zinc-900 shadow-2xl backdrop:bg-zinc-900/60"
     >
-      <div className="flex items-center justify-between border-b-2 border-zinc-900 px-6 py-4">
-        <h2 id="settings-title" className="flex items-center gap-3 text-xl font-black">
+      <div className="flex items-center justify-between border-b border-zinc-300 px-6 py-4">
+        <h2 id="settings-title" className="flex items-center gap-3 text-xl font-bold">
           <Settings className="w-5 h-5" /> Einstellungen
         </h2>
         <button onClick={onClose} aria-label="Schließen" className="-m-2 p-2 text-zinc-500 hover:text-zinc-900"><X className="w-5 h-5" /></button>

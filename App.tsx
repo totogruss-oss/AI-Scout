@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { ExpertList } from './components/ExpertList';
 import { Newsletter } from './components/Newsletter';
 import { KnowledgeBase } from './components/KnowledgeBase';
-import { FastScanView } from './components/FastScanView';
+import { FrontPage } from './components/FrontPage';
+import { useExpertEnrichment } from './hooks/useExpertEnrichment';
 import { ForecastMap } from './components/ForecastMap';
 import { generateResearchReport, generateFastScan, isQuotaError, runForecastWatch } from './services/geminiService';
 import { CURATED_FORECASTS, mergeCuratedForecasts } from './forecasts';
@@ -11,8 +12,7 @@ import { Expert, Report, AppState, Highlight, ForecastStatement } from './types'
 import { ADDED_EXPERT_IDS, CURATION_VERSION, INITIAL_EXPERTS, REMOVED_EXPERT_IDS } from './constants';
 import { LEGACY_HANDLE_FIXES, LEGACY_IMAGE_URLS, LEGACY_WRONG_WIKIDATA_IDS, LEGACY_WRONG_WIKIPEDIA_TITLES } from './legacyData';
 import { mergeLinks } from './services/profileService';
-import { Archive, Bookmark, Calendar, ExternalLink, Map as MapIcon, Menu, Newspaper, Settings, Sparkles, Users, Zap } from 'lucide-react';
-import { RelativeTimeBadge } from './components/RelativeTimeBadge';
+import { Archive, ArrowLeft, Map as MapIcon, Menu, Newspaper, Settings, Sparkles, Users, Zap } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { ApiKeyDialog } from './components/ApiKeyDialog';
 import { DataSyncDialog } from './components/DataSyncDialog';
@@ -154,6 +154,8 @@ export default function App() {
   const [hasKey, setHasKey] = useState<boolean>(() => !!getApiKey());
   const [keyDialog, setKeyDialog] = useState<{ open: boolean; reason?: string }>({ open: false });
 
+  /** Startseite zeigt den vollständigen Bericht statt der Titelseite. */
+  const [readingReport, setReadingReport] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const runAbort = useRef<AbortController | null>(null);
   /** Recherche, die ohne Schlüssel angeklickt wurde: startet nach dem Einrichten von selbst. */
@@ -218,6 +220,9 @@ export default function App() {
       experts: typeof action === 'function' ? action(prev.experts) : action
     }));
   };
+
+  // Porträts erscheinen auch im Bericht, deshalb nicht erst beim Öffnen der Liste laden.
+  const enrichment = useExpertEnrichment(state.experts, handleUpdateExperts, state.reports.length > 0 || activeTab === 'experts');
 
   const handleResetExperts = async () => {
     const ok = await askConfirm({
@@ -291,13 +296,21 @@ export default function App() {
 
   const openTab = (tab: Tab) => {
     setActiveTab(tab);
+    setReadingReport(false);
+    window.scrollTo(0, 0);
+  };
+
+  const openLatestReport = () => {
+    setActiveTab('dashboard');
+    setReadingReport(true);
     window.scrollTo(0, 0);
   };
 
   const showResult = (type: ResearchType) => {
-    setActiveTab('dashboard');
+    if (type === 'deep') return openLatestReport();
+    openTab('dashboard');
     requestAnimationFrame(() => requestAnimationFrame(() =>
-      document.getElementById(type === 'quick' ? 'kurzueberblick' : 'bericht')?.scrollIntoView()
+      document.getElementById('kurzueberblick')?.scrollIntoView()
     ));
   };
 
@@ -388,13 +401,13 @@ export default function App() {
   const latestReport = state.reports[0];
   const latestFastScan = state.fastScans[0];
   
-  const isFirstVisit = !latestReport && !latestFastScan;
+  const isFirstVisit = !latestReport && !latestFastScan && state.highlights.length === 0;
   const archiveIsEmpty = state.reports.length === 0 && state.highlights.length === 0;
   const activeExperts = state.experts.filter(e => e.active).length;
   const needsAttention = !hasKey || sync.overall === 'needs-action';
 
   return (
-    <div className={`min-h-screen bg-white text-zinc-900 font-sans selection:bg-zinc-200 ${state.isGenerating ? 'pb-48 sm:pb-28' : 'pb-20 sm:pb-0'}`}>
+    <div className={`min-h-screen bg-paper text-zinc-900 font-sans ${state.isGenerating ? 'pb-48 sm:pb-28' : 'pb-20 sm:pb-0'}`}>
       <Sidebar isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} state={state} />
       <DataSyncDialog isOpen={syncOpen} onClose={() => setSyncOpen(false)} sync={sync} />
       <ApiKeyDialog
@@ -423,12 +436,11 @@ export default function App() {
       )}
       
       {/* Header */}
-      <header className="border-b-2 border-zinc-900 bg-white sticky top-0 z-50">
+      <header className="border-b-[3px] border-double border-ink bg-paper sticky top-0 z-50">
         {/* Top small bar */}
         <div className="border-b border-zinc-200 py-1.5 hidden sm:block">
-           <div className="max-w-7xl mx-auto px-4 flex justify-between items-center text-[10px] uppercase tracking-widest font-bold text-zinc-500">
+           <div className="max-w-7xl mx-auto px-4 flex justify-between items-center text-xs font-bold text-zinc-500">
               <span>{new Date().toLocaleDateString('de-DE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
-              <span>Edition 1.0</span>
            </div>
         </div>
         <div className="max-w-7xl mx-auto px-4">
@@ -464,11 +476,11 @@ export default function App() {
                 key={id}
                 onClick={() => openTab(id)}
                 aria-current={activeTab === id ? 'page' : undefined}
-                className={`text-sm font-bold whitespace-nowrap border-b-2 pb-1 transition-colors ${activeTab === id ? 'text-zinc-900 border-zinc-900' : 'text-zinc-600 border-transparent hover:text-zinc-900'}`}
+                className={`text-sm font-bold whitespace-nowrap border-b-2 pb-1 transition-colors ${activeTab === id ? 'text-accent border-accent' : 'text-zinc-600 border-transparent hover:text-accent'}`}
               >
                 {label}
                 {id === 'map' && openProposals > 0 && (
-                  <span className="ml-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#2F6B4F] text-white text-xs align-middle">{openProposals}</span>
+                  <span className="ml-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-accent text-white text-xs align-middle">{openProposals}</span>
                 )}
               </button>
             ))}
@@ -477,18 +489,18 @@ export default function App() {
       </header>
 
       {/* Handy: feste Leiste unten, alle Bereiche ohne Wischen erreichbar */}
-      <nav aria-label="Hauptbereiche" className="sm:hidden fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 bg-white border-t-2 border-zinc-900 pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="Hauptbereiche" className="sm:hidden fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 bg-paper border-t border-zinc-300 pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ id, label, Icon }) => (
           <button
             key={id}
             onClick={() => openTab(id)}
             aria-current={activeTab === id ? 'page' : undefined}
-            className={`h-16 flex flex-col items-center justify-center gap-1 text-xs font-bold ${activeTab === id ? 'bg-zinc-900 text-white' : 'text-zinc-600'}`}
+            className={`h-16 flex flex-col items-center justify-center gap-1 text-xs font-bold ${activeTab === id ? 'bg-accent text-white' : 'text-zinc-600'}`}
           >
             <span className="relative">
               <Icon className="w-5 h-5" />
               {id === 'map' && openProposals > 0 && (
-                <span className="absolute -top-1.5 left-3.5 min-w-4 h-4 px-1 rounded-full bg-[#2F6B4F] text-white text-[11px] leading-4 text-center">{openProposals}</span>
+                <span className="absolute -top-1.5 left-3.5 min-w-4 h-4 px-1 rounded-full bg-accent text-white text-xs leading-4 text-center">{openProposals}</span>
               )}
             </span>
             {label}
@@ -497,9 +509,9 @@ export default function App() {
       </nav>
 
       {/* Main Content */}
-      <main className={`${activeTab === 'map' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 py-8 sm:py-12`}>
+      <main className={`${activeTab === 'map' || (activeTab === 'dashboard' && !isFirstVisit && !readingReport) ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 py-8 sm:py-12`}>
         {storageFull && (
-          <div className="mb-8 border-2 border-red-700 bg-red-50 px-5 py-4 text-sm text-red-900">
+          <div className="mb-8 border border-red-700 bg-red-50 px-5 py-4 text-sm text-red-900">
             <strong>Der Browser-Speicher ist voll.</strong> Neue Daten bleiben nur bis zum Schließen des Tabs erhalten.{' '}
             <button onClick={() => setSyncOpen(true)} className="font-bold underline underline-offset-4">
               Jetzt sichern
@@ -509,7 +521,7 @@ export default function App() {
         )}
 
         {sync.overall === 'off' && (state.reports.length > 0 || state.fastScans.length > 0 || state.highlights.length > 0) && (
-          <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-2 border-zinc-200 px-5 py-3 text-sm text-zinc-700">
+          <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-zinc-200 px-5 py-3 text-sm text-zinc-700">
             <span>Deine Recherchen sind bisher nur in diesem Browser gespeichert.</span>
             <button
               onClick={() => setSyncOpen(true)}
@@ -520,13 +532,23 @@ export default function App() {
           </div>
         )}
         
-        {/* Startseite */}
-        {activeTab === 'dashboard' && (
+        {/* Startseite: Bericht lesen */}
+        {activeTab === 'dashboard' && readingReport && latestReport && (
+          <div>
+            <button onClick={() => openTab('dashboard')} className="mb-6 inline-flex items-center gap-2 py-2 text-sm font-bold text-zinc-700 hover:text-accent">
+              <ArrowLeft className="w-4 h-4" /> Zurück zur Titelseite
+            </button>
+            <Newsletter key={latestReport.id} report={latestReport} experts={state.experts} highlights={state.highlights} onSaveHighlight={handleSaveHighlight} />
+          </div>
+        )}
+
+        {/* Startseite: Titelseite */}
+        {activeTab === 'dashboard' && !(readingReport && latestReport) && (
           <div className="space-y-12">
             <section>
               {isFirstVisit && (
                 <div className="mb-8 sm:mb-10">
-                  <h1 className="editorial-headline font-black text-4xl sm:text-5xl leading-[1.1] text-balance">
+                  <h1 className="editorial-headline font-bold text-4xl sm:text-6xl leading-[1.05] text-balance">
                     Bleib bei KI auf dem Laufenden, ohne alles selbst zu lesen.
                   </h1>
                   <p className="editorial-text text-lg sm:text-xl leading-relaxed text-zinc-700 mt-5 max-w-[60ch]">
@@ -536,126 +558,88 @@ export default function App() {
                 </div>
               )}
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <button
-                  onClick={() => startResearch('deep')}
-                  disabled={state.isGenerating}
-                  className="flex items-start gap-4 border-2 border-zinc-900 bg-zinc-900 text-white p-5 text-left hover:bg-zinc-800 transition-colors disabled:opacity-50"
-                >
-                  <Sparkles className="w-6 h-6 shrink-0 mt-0.5" />
-                  <span>
-                    <span className="block text-lg font-black">Ausführlicher Bericht</span>
-                    <span className="block text-sm leading-relaxed text-zinc-200 mt-1">
-                      Was deine {activeExperts} Expert:innen in den letzten {RESEARCH_WINDOW_DAYS} Tagen veröffentlicht haben, mit geprüften Quellen.
+              {isFirstVisit ? (
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <button
+                    onClick={() => startResearch('deep')}
+                    disabled={state.isGenerating}
+                    className="flex items-start gap-4 border border-accent bg-accent text-white p-5 text-left hover:bg-accent-dark transition-colors disabled:opacity-50"
+                  >
+                    <Sparkles className="w-6 h-6 shrink-0 mt-0.5" />
+                    <span>
+                      <span className="block text-lg font-bold">Ausführlicher Bericht</span>
+                      <span className="block text-sm leading-relaxed mt-1">
+                        Was deine {activeExperts} Expert:innen in den letzten {RESEARCH_WINDOW_DAYS} Tagen veröffentlicht haben, mit geprüften Quellen.
+                      </span>
+                      <span className="block text-sm font-bold mt-2">Dauert 2 bis 3 Minuten</span>
                     </span>
-                    <span className="block text-sm font-bold mt-2">Dauert 2 bis 3 Minuten</span>
-                  </span>
-                </button>
-                <button
-                  onClick={() => startResearch('quick')}
-                  disabled={state.isGenerating}
-                  className="flex items-start gap-4 border-2 border-zinc-900 bg-white p-5 text-left hover:bg-zinc-100 transition-colors disabled:opacity-50"
-                >
-                  <Zap className="w-6 h-6 shrink-0 mt-0.5" />
-                  <span>
-                    <span className="block text-lg font-black">Kurzüberblick</span>
-                    <span className="block text-sm leading-relaxed text-zinc-700 mt-1">
-                      Die wichtigsten KI-Nachrichten der letzten ein bis zwei Tage, unabhängig von deiner Personenliste.
+                  </button>
+                  <button
+                    onClick={() => startResearch('quick')}
+                    disabled={state.isGenerating}
+                    className="flex items-start gap-4 border border-zinc-500 p-5 text-left hover:bg-zinc-100 transition-colors disabled:opacity-50"
+                  >
+                    <Zap className="w-6 h-6 shrink-0 mt-0.5 text-accent" />
+                    <span>
+                      <span className="block text-lg font-bold">Kurzüberblick</span>
+                      <span className="block text-sm leading-relaxed text-zinc-700 mt-1">
+                        Die wichtigsten KI-Nachrichten der letzten ein bis zwei Tage, unabhängig von deiner Personenliste.
+                      </span>
+                      <span className="block text-sm font-bold mt-2">Dauert etwa 10 Sekunden</span>
                     </span>
-                    <span className="block text-sm font-bold mt-2">Dauert etwa 10 Sekunden</span>
-                  </span>
-                </button>
-              </div>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 border-b border-zinc-300 pb-6">
+                  <span className="text-sm font-bold sm:mr-2">Neu erstellen:</span>
+                  <button
+                    onClick={() => startResearch('deep')}
+                    disabled={state.isGenerating}
+                    title={`Was deine ${activeExperts} Expert:innen in den letzten ${RESEARCH_WINDOW_DAYS} Tagen veröffentlicht haben`}
+                    className="inline-flex items-center gap-2.5 border border-zinc-500 px-4 py-2.5 text-sm hover:bg-zinc-100 disabled:opacity-50"
+                  >
+                    <Sparkles className="w-4 h-4 text-accent" />
+                    <span><strong>Ausführlicher Bericht</strong> <span className="text-zinc-600">2 bis 3 Minuten</span></span>
+                  </button>
+                  <button
+                    onClick={() => startResearch('quick')}
+                    disabled={state.isGenerating}
+                    title="Die wichtigsten KI-Nachrichten der letzten ein bis zwei Tage"
+                    className="inline-flex items-center gap-2.5 border border-zinc-500 px-4 py-2.5 text-sm hover:bg-zinc-100 disabled:opacity-50"
+                  >
+                    <Zap className="w-4 h-4 text-accent" />
+                    <span><strong>Kurzüberblick</strong> <span className="text-zinc-600">etwa 10 Sekunden</span></span>
+                  </button>
+                </div>
+              )}
 
               {!hasKey && (
                 <p className="mt-4 text-sm leading-relaxed text-zinc-700">
-                  Vor der ersten Recherche richtest du einmalig einen Google-Schlüssel ein.{' '}
-                  <button onClick={() => openKeyDialog()} className="font-bold text-zinc-900 underline underline-offset-4 hover:text-zinc-600">
+                  {isFirstVisit ? 'Vor der ersten Recherche richtest du einmalig einen Google-Schlüssel ein.' : 'Für neue Recherchen brauchst du deinen Google-Schlüssel.'}{' '}
+                  <button onClick={() => openKeyDialog()} className="font-bold text-accent underline underline-offset-4 hover:text-accent-dark">
                     In drei Schritten einrichten
                   </button>
                 </p>
               )}
             </section>
 
-            {isFirstVisit && <ExampleReport />}
-
-            {/* Highlights Section */}
-            {state.highlights.length > 0 && (
-              <div className="mb-12">
-                <div className="flex items-center gap-3 mb-8 border-b-2 border-zinc-900 pb-4">
-                  <Bookmark className="w-6 h-6" />
-                  <h2 className="text-3xl font-black uppercase tracking-tight">Deine letzten Markierungen</h2>
-                </div>
-                <div className="grid gap-6">
-                  {state.highlights.slice(0, 3).map((highlight) => (
-                    <div key={highlight.id} className="bg-white p-6 md:p-8 border-2 border-zinc-900 hover:bg-zinc-50 transition-all">
-                       <div className="flex flex-col md:flex-row md:justify-between md:items-start mb-6 gap-4">
-                          <div className="flex flex-wrap items-center gap-3">
-                             <span className="font-bold text-zinc-900 text-xs uppercase tracking-widest border-b-2 border-zinc-900 pb-1">{highlight.expertName}</span>
-                             <span className="text-zinc-300 hidden md:inline">•</span>
-                             <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-1.5">
-                                <Bookmark className="w-3.5 h-3.5" />
-                                Markiert am {new Date(highlight.highlightDate).toLocaleDateString('de-DE')}
-                             </span>
-                             <RelativeTimeBadge dateStr={highlight.highlightDate} />
-                          </div>
-                          <a 
-                            href={highlight.sourceUrl} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 bg-zinc-100 text-zinc-700 border border-zinc-200 hover:bg-zinc-200 transition-colors flex items-center gap-1.5"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            {highlight.sourceName}
-                          </a>
-                       </div>
-                       
-                       <blockquote className="editorial-text text-xl md:text-2xl text-zinc-900 leading-relaxed border-l-4 border-zinc-900 pl-6 py-2 ml-2 italic">
-                         {highlight.text}
-                       </blockquote>
-                       
-                       <div className="mt-8 pt-4 border-t border-zinc-100 text-[10px] font-bold text-zinc-400 uppercase tracking-widest flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                          <span className="flex items-center gap-1.5"><Calendar className="w-3 h-3" /> Ursprüngliches Datum der Quelle: <span className="text-zinc-900">{new Date(highlight.sourceDate).toLocaleDateString('de-DE')}</span></span>
-                          <RelativeTimeBadge dateStr={highlight.sourceDate} />
-                       </div>
-                    </div>
-                  ))}
-                </div>
-                {state.highlights.length > 3 && (
-                  <div className="mt-6 text-center">
-                    <button 
-                      onClick={() => openTab('archive')}
-                      className="text-xs font-bold uppercase tracking-widest text-zinc-500 hover:text-zinc-900 transition-colors underline underline-offset-4"
-                    >
-                      Alle {state.highlights.length} Markierungen im Archiv ansehen
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Latest Fast Scan */}
-            {latestFastScan && (
-              <div id="kurzueberblick" className="mb-12 scroll-mt-44">
-                 <h2 className="text-3xl font-black uppercase tracking-tight mb-8 border-b-2 border-zinc-900 pb-4">Dein Kurzüberblick</h2>
-                 <FastScanView scan={latestFastScan} />
-              </div>
-            )}
-
-            {/* Latest Report */}
-            {latestReport && (
-              <div id="bericht" className="scroll-mt-44">
-                 <h2 className="text-3xl font-black uppercase tracking-tight mb-8 border-b-2 border-zinc-900 pb-4">Dein ausführlicher Bericht</h2>
-                 <Newsletter key={latestReport.id} report={latestReport} highlights={state.highlights} onSaveHighlight={handleSaveHighlight} />
-              </div>
+            {isFirstVisit ? <ExampleReport /> : (
+              <FrontPage
+                report={latestReport}
+                scan={latestFastScan}
+                highlights={state.highlights}
+                experts={state.experts}
+                onOpenReport={openLatestReport}
+                onOpenArchive={() => openTab('archive')}
+              />
             )}
           </div>
         )}
 
         {/* Experts Tab */}
         {activeTab === 'experts' && (
-          <div className="max-w-3xl mx-auto">
-            <ExpertList experts={state.experts} setExperts={handleUpdateExperts} reports={state.reports} onReset={handleResetExperts} />
+          <div>
+            <ExpertList experts={state.experts} setExperts={handleUpdateExperts} reports={state.reports} enrichment={enrichment} onReset={handleResetExperts} />
           </div>
         )}
 
@@ -676,13 +660,13 @@ export default function App() {
           <div className="max-w-5xl mx-auto">
             {archiveIsEmpty ? (
               <div className="py-8 sm:py-16 max-w-xl">
-                <h1 className="editorial-headline font-black text-4xl sm:text-5xl">Dein Archiv ist noch leer</h1>
+                <h1 className="editorial-headline font-bold text-4xl sm:text-5xl">Dein Archiv ist noch leer</h1>
                 <p className="editorial-text text-lg leading-relaxed text-zinc-700 mt-4">
                   Hier sammeln sich deine Berichte und Markierungen. Du kannst sie später durchsuchen und dem Assistenten Fragen dazu stellen.
                 </p>
                 <button
                   onClick={() => openTab('dashboard')}
-                  className="mt-6 px-5 py-3 bg-zinc-900 text-white text-sm font-bold hover:bg-zinc-800"
+                  className="mt-6 px-5 py-3 bg-accent text-white text-sm font-bold hover:bg-accent-dark"
                 >
                   Zum ersten Bericht
                 </button>

@@ -43,7 +43,7 @@ const NoticeCard: React.FC<{ notice: ActiveNotice; onClose: () => void }> = ({ n
   return (
     <div
       role={isError ? 'alert' : 'status'}
-      className={`pointer-events-auto flex items-start gap-3 w-full max-w-md border-2 bg-white px-4 py-3 text-sm text-zinc-900 shadow-lg ${isError ? 'border-red-700' : 'border-zinc-900'}`}
+      className={`pointer-events-auto flex items-start gap-3 w-full max-w-md border-2 bg-paper px-4 py-3 text-sm text-zinc-900 shadow-lg ${isError ? 'border-red-700' : 'border-zinc-900'}`}
     >
       {isError
         ? <AlertTriangle className="w-5 h-5 shrink-0 text-red-700" />
@@ -78,15 +78,15 @@ const ConfirmDialog: React.FC<{ request: ActiveConfirm; onDone: () => void }> = 
       ref={ref}
       aria-labelledby="confirm-title"
       onCancel={e => { e.preventDefault(); finish(false); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md border-2 border-zinc-900 bg-white p-6 text-zinc-900 shadow-2xl backdrop:bg-zinc-900/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-md border border-zinc-300 bg-paper p-6 text-zinc-900 shadow-2xl backdrop:bg-zinc-900/60"
     >
-      <h2 id="confirm-title" className="text-xl font-black mb-3">{request.title}</h2>
+      <h2 id="confirm-title" className="text-xl font-bold mb-3">{request.title}</h2>
       <p className="text-sm leading-relaxed text-zinc-700 mb-6 whitespace-pre-line">{request.text}</p>
       <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
-        <button onClick={() => finish(false)} className="px-5 py-2.5 border-2 border-zinc-900 text-sm font-bold hover:bg-zinc-100">
+        <button onClick={() => finish(false)} className="px-5 py-2.5 border border-zinc-500 text-sm font-bold hover:bg-zinc-100">
           {request.cancelLabel ?? 'Abbrechen'}
         </button>
-        <button onClick={() => finish(true)} className="px-5 py-2.5 border-2 border-zinc-900 bg-zinc-900 text-white text-sm font-bold hover:bg-zinc-800">
+        <button onClick={() => finish(true)} className="px-5 py-2.5 border border-accent bg-accent text-white text-sm font-bold hover:bg-accent-dark">
           {request.confirmLabel}
         </button>
       </div>

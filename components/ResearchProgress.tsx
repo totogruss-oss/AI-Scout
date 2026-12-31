@@ -26,7 +26,7 @@ export const ResearchProgress: React.FC<ResearchProgressProps> = ({ type, messag
         className="h-1.5 bg-zinc-700 overflow-hidden"
       >
         <div
-          className={`h-full bg-white ${percent === undefined ? 'progress-unknown w-1/3' : 'w-full origin-left transition-transform duration-700 ease-out'}`}
+          className={`h-full bg-paper ${percent === undefined ? 'progress-unknown w-1/3' : 'w-full origin-left transition-transform duration-700 ease-out'}`}
           style={percent === undefined ? undefined : { transform: `scaleX(${Math.max(percent, 3) / 100})` }}
         />
       </div>
@@ -38,7 +38,7 @@ export const ResearchProgress: React.FC<ResearchProgressProps> = ({ type, messag
             <p className="hidden sm:block text-sm text-zinc-300">Du kannst solange weiterlesen. Lass die App dabei geöffnet.</p>
           )}
         </div>
-        <button onClick={onCancel} className="shrink-0 px-4 py-2.5 border-2 border-white text-sm font-bold hover:bg-white hover:text-zinc-900 transition-colors">
+        <button onClick={onCancel} className="shrink-0 px-4 py-2.5 border-2 border-white text-sm font-bold hover:bg-paper hover:text-zinc-900 transition-colors">
           Abbrechen
         </button>
       </div>

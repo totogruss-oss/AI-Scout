@@ -31,7 +31,7 @@ export const VerificationBadge: React.FC<{ level?: Verification; compact?: boole
     return <span title={`${label}: ${hint}`} className={`inline-flex p-1 border ${style}`}><Icon className="w-3 h-3" /></span>;
   }
   return (
-    <span title={hint} className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[10px] font-bold uppercase border ${style}`}>
+    <span title={hint} className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-bold border ${style}`}>
       <Icon className="w-3 h-3" />
       {label}
     </span>
@@ -61,9 +61,9 @@ export const QualitySummary: React.FC<{ quality?: ReportQuality }> = ({ quality 
   const total = quality.belegt + quality.teilweise + quality.unbelegt;
   const dropped = quality.droppedTooOld + quality.droppedNoDate + quality.droppedOther;
   return (
-    <section className="max-w-4xl mx-auto px-4 mb-12">
+    <section className="px-4 sm:px-8 mb-12">
       <div className="border border-zinc-300 bg-zinc-50 p-5 text-sm text-zinc-700 text-left">
-        <h2 className="text-xs font-bold uppercase tracking-widest text-zinc-900 mb-3">Prüfbericht</h2>
+        <h2 className="text-base font-bold text-zinc-900 mb-2">Prüfbericht</h2>
         <p className="leading-relaxed">
           Gesucht zu {plural(quality.searched, 'Person', 'Personen')}, Zeitraum: letzte {quality.windowDays} Tage.{' '}
           {plural(total, 'Eintrag', 'Einträge')}, davon{' '}

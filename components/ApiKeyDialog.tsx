@@ -19,8 +19,8 @@ interface ApiKeyDialogProps {
   reason?: string;
 }
 
-const btn = 'inline-flex items-center justify-center gap-2 px-4 py-2.5 border-2 border-zinc-900 text-sm font-bold hover:bg-zinc-100 disabled:opacity-40';
-const btnPrimary = 'inline-flex items-center justify-center gap-2 px-5 py-3 border-2 border-zinc-900 bg-zinc-900 text-white text-sm font-bold hover:bg-zinc-800 disabled:opacity-40';
+const btn = 'inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-zinc-500 text-sm font-bold hover:bg-zinc-100 disabled:opacity-40';
+const btnPrimary = 'inline-flex items-center justify-center gap-2 px-5 py-3 border border-accent bg-accent text-white text-sm font-bold hover:bg-accent-dark disabled:opacity-40';
 
 /** Als App installiert heißt fast immer: eigenes Gerät. Im Browser bleibt „vergessen“ vorausgewählt. */
 const isInstalledApp = () => {
@@ -36,7 +36,7 @@ const defaultPersistence = (): KeyPersistence =>
 
 const Step: React.FC<{ n: number; title: string; children: React.ReactNode }> = ({ n, title, children }) => (
   <li className="flex gap-4">
-    <span aria-hidden="true" className="shrink-0 w-8 h-8 rounded-full bg-zinc-900 text-white text-sm font-bold flex items-center justify-center">{n}</span>
+    <span aria-hidden="true" className="shrink-0 w-8 h-8 rounded-full bg-accent text-white text-sm font-bold flex items-center justify-center">{n}</span>
     <div className="flex-1 min-w-0 space-y-3">
       <h3 className="font-bold leading-8">{title}</h3>
       {children}
@@ -139,11 +139,11 @@ export const ApiKeyDialog: React.FC<ApiKeyDialogProps> = ({ isOpen, onClose, onS
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="bg-white text-zinc-900 border-2 border-zinc-900 w-full max-w-xl max-h-[90dvh] overflow-y-auto shadow-2xl outline-hidden"
+        className="bg-paper text-zinc-900 border border-zinc-300 w-full max-w-xl max-h-[90dvh] overflow-y-auto shadow-2xl outline-hidden"
         onClick={e => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 bg-white flex items-center justify-between border-b-2 border-zinc-900 px-5 sm:px-6 py-4">
-          <h2 id="api-key-title" className="flex items-center gap-3 text-xl font-black">
+        <div className="sticky top-0 z-10 bg-paper flex items-center justify-between border-b border-zinc-300 px-5 sm:px-6 py-4">
+          <h2 id="api-key-title" className="flex items-center gap-3 text-xl font-bold">
             <KeyRound className="w-5 h-5" />
             {showSetup ? 'Google-Schlüssel einrichten' : 'Google-Schlüssel'}
           </h2>
@@ -193,18 +193,18 @@ export const ApiKeyDialog: React.FC<ApiKeyDialogProps> = ({ isOpen, onClose, onS
                 </p>
                 {/* Schematische Darstellung, kein Abbild der Google-Seite */}
                 <div aria-hidden="true" className="flex flex-wrap items-center gap-3 bg-zinc-100 p-4 text-sm select-none">
-                  <span className="rounded-full bg-white border border-zinc-300 px-4 py-1.5 font-medium">API-Schlüssel erstellen</span>
+                  <span className="rounded-full bg-paper border border-zinc-300 px-4 py-1.5 font-medium">API-Schlüssel erstellen</span>
                   <span className="text-zinc-600">dann</span>
-                  <span className="inline-flex items-center gap-3 rounded bg-white border border-zinc-300 pl-3 pr-1.5 py-1.5 font-mono">
+                  <span className="inline-flex items-center gap-3 rounded bg-paper border border-zinc-300 pl-3 pr-1.5 py-1.5 font-mono">
                     AIza••••••
-                    <span className="rounded bg-zinc-900 text-white p-1"><Copy className="w-4 h-4" /></span>
+                    <span className="rounded bg-accent text-white p-1"><Copy className="w-4 h-4" /></span>
                   </span>
                 </div>
               </Step>
 
               <Step n={3} title="Hier einfügen">
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <div className="flex-1 min-w-0 flex border-2 border-zinc-900 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-zinc-900">
+                  <div className="flex-1 min-w-0 flex border border-zinc-300 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
                     <input
                       type={showKey ? 'text' : 'password'}
                       value={input}
@@ -215,7 +215,7 @@ export const ApiKeyDialog: React.FC<ApiKeyDialogProps> = ({ isOpen, onClose, onS
                       placeholder="Schlüssel einfügen"
                       autoComplete="off"
                       spellCheck={false}
-                      className="flex-1 min-w-0 px-3 py-2.5 text-base outline-hidden bg-white placeholder-zinc-500"
+                      className="flex-1 min-w-0 px-3 py-2.5 text-base outline-hidden bg-paper placeholder-zinc-500"
                     />
                     <button
                       type="button"
@@ -276,7 +276,7 @@ export const ApiKeyDialog: React.FC<ApiKeyDialogProps> = ({ isOpen, onClose, onS
               </p>
             </div>
 
-            <div className="sticky bottom-0 bg-white border-t border-zinc-200 -mx-5 sm:-mx-6 -mb-6 px-5 sm:px-6 py-4">
+            <div className="sticky bottom-0 bg-paper border-t border-zinc-200 -mx-5 sm:-mx-6 -mb-6 px-5 sm:px-6 py-4">
               <button type="submit" disabled={!input.trim() || checking} className={`${btnPrimary} w-full`}>
                 {checking && <Loader2 className="w-4 h-4 animate-spin" />}
                 {checking ? 'Wird bei Google geprüft …' : 'Prüfen und speichern'}

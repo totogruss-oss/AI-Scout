@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Expert, ExpertCategory, Report } from '../types';
-import { Trash2, Plus, User, CheckCircle, Circle, RefreshCw } from 'lucide-react';
+import { Trash2, Plus, CheckCircle, Circle, RefreshCw } from 'lucide-react';
 import { analyzeExpertProfile, ExpertProfileResearch, isQuotaError } from '../services/geminiService';
 import { EXPERT_CATEGORIES } from '../constants';
-import { LookupUnavailableError, applyOpenDataProfile, fetchOpenDataProfile, initialsAvatar, matchesExpertName, mergeLinks, needsEnrichment } from '../services/profileService';
+import { matchesExpertName, mergeLinks } from '../services/profileService';
+import { Portrait } from './Portrait';
+import { useExpertEnrichment } from '../hooks/useExpertEnrichment';
 import { ExpertProfile } from './ExpertProfile';
 import { askConfirm, notify } from './Notifications';
 import { MissingApiKeyError, getApiKey } from '../services/apiKeyStore';
@@ -12,6 +14,7 @@ interface ExpertListProps {
   experts: Expert[];
   setExperts: React.Dispatch<React.SetStateAction<Expert[]>>;
   reports: Report[];
+  enrichment: ReturnType<typeof useExpertEnrichment>;
   onReset: () => void;
 }
 
@@ -36,7 +39,7 @@ const applyResearch = (expert: Expert, profile: ExpertProfileResearch): Expert =
   };
 };
 
-export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, reports, onReset }) => {
+export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, reports, enrichment, onReset }) => {
   const [newExpertName, setNewExpertName] = useState('');
   const [newExpertRole, setNewExpertRole] = useState('');
   const [selectedExpertId, setSelectedExpertId] = useState<string | null>(null);
@@ -46,55 +49,12 @@ export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, rep
   const [isAdding, setIsAdding] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [enrichingIds, setEnrichingIds] = useState<Set<string>>(new Set());
+  const { enrichingIds, enrich: enrichOpenData } = enrichment;
   const [categoryFilter, setCategoryFilter] = useState<ExpertCategory | 'alle'>('alle');
-  const autoEnrichStarted = useRef(false);
-
-  const setEnriching = (id: string, on: boolean) =>
-    setEnrichingIds(prev => {
-      const next = new Set(prev);
-      on ? next.add(id) : next.delete(id);
-      return next;
-    });
 
   const replaceExpert = (updated: Expert) => {
     setExperts(prev => prev.map(e => (e.id === updated.id ? updated : e)));
   };
-
-  /** Wikidata/Wikipedia-Abgleich (kostenlos, ohne KI). */
-  const enrichOpenData = async (expert: Expert) => {
-    setEnriching(expert.id, true);
-    try {
-      const data = await fetchOpenDataProfile(expert);
-      // Funktionales Update, damit parallele Änderungen nicht verloren gehen.
-      setExperts(prev => prev.map(e => (e.id === expert.id ? applyOpenDataProfile(e, data) : e)));
-      return data.found ? 'found' : 'not-found';
-    } catch (error) {
-      // Quelle nicht erreichbar oder gedrosselt: Profil NICHT als abgeglichen markieren,
-      // damit es beim nächsten Öffnen erneut versucht wird.
-      if (error instanceof LookupUnavailableError) {
-        console.warn(error.message);
-        return 'unavailable';
-      }
-      throw error;
-    } finally {
-      setEnriching(expert.id, false);
-    }
-  };
-
-  // Beim ersten Öffnen: alle noch nie abgeglichenen Profile im Hintergrund anreichern.
-  useEffect(() => {
-    if (autoEnrichStarted.current) return;
-    autoEnrichStarted.current = true;
-    const pending = experts.filter(e => needsEnrichment(e));
-    (async () => {
-      for (const expert of pending) {
-        await enrichOpenData(expert);
-        await new Promise(r => setTimeout(r, 600)); // Wikimedia-APIs schonen
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const runResearch = async (expert: Expert) => {
     const profile = await analyzeExpertProfile(expert);
@@ -225,26 +185,26 @@ export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, rep
   });
 
   return (
-    <div className="bg-white">
-      <div className="border-b-2 border-zinc-900 pb-6 mb-8">
-        <h1 className="text-4xl md:text-5xl editorial-headline font-black text-zinc-900 tracking-tight">
+    <div className="bg-paper">
+      <div className="border-b border-zinc-300 pb-6 mb-8">
+        <h1 className="text-4xl md:text-5xl editorial-headline font-bold text-zinc-900">
           Expert:innen
         </h1>
-        <p className="editorial-text text-zinc-700 mt-3 text-lg leading-relaxed">
+        <p className="editorial-text text-zinc-700 mt-3 text-lg leading-relaxed text-pretty">
           Du beobachtest {experts.filter(e => e.active).length} von {experts.length} Personen. Nur sie kommen in deinen ausführlichen Berichten vor.
         </p>
         <div className="flex flex-wrap items-center gap-3 mt-5">
           <button
             onClick={() => setIsAdding(v => !v)}
             aria-expanded={isAdding}
-            className="inline-flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border-2 border-zinc-900 text-white px-4 py-2.5 text-sm font-bold"
+            className="inline-flex items-center gap-2 bg-accent hover:bg-accent-dark border border-accent text-white px-4 py-2.5 text-sm font-bold"
           >
             <Plus className="w-4 h-4" /> Person hinzufügen
           </button>
           <button
             onClick={handleForceUpdateAll}
             disabled={isUpdatingAll}
-            className="inline-flex items-center gap-2 border-2 border-zinc-900 px-4 py-2.5 text-sm font-bold hover:bg-zinc-100 disabled:opacity-60"
+            className="inline-flex items-center gap-2 border border-zinc-500 px-4 py-2.5 text-sm font-bold hover:bg-zinc-100 disabled:opacity-60"
           >
             <RefreshCw className={`w-4 h-4 ${isUpdatingAll ? 'animate-spin' : ''}`} />
             {isUpdatingAll ? updateProgress : 'Alle Profile aktualisieren'}
@@ -263,7 +223,7 @@ export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, rep
                 required
                 value={newExpertName}
                 onChange={(e) => setNewExpertName(e.target.value)}
-                className="mt-1.5 w-full px-3 py-2.5 bg-white border border-zinc-500 text-base font-normal"
+                className="mt-1.5 w-full px-3 py-2.5 bg-paper border border-zinc-500 text-base font-normal"
               />
             </label>
             <label className="text-sm font-bold">
@@ -271,10 +231,10 @@ export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, rep
               <input
                 value={newExpertRole}
                 onChange={(e) => setNewExpertRole(e.target.value)}
-                className="mt-1.5 w-full px-3 py-2.5 bg-white border border-zinc-500 text-base font-normal"
+                className="mt-1.5 w-full px-3 py-2.5 bg-paper border border-zinc-500 text-base font-normal"
               />
             </label>
-            <button type="submit" className="bg-zinc-900 hover:bg-zinc-800 text-white px-5 py-3 text-sm font-bold">Hinzufügen</button>
+            <button type="submit" className="bg-accent hover:bg-accent-dark text-white px-5 py-3 text-sm font-bold">Hinzufügen</button>
           </form>
         )}
       </div>
@@ -284,7 +244,7 @@ export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, rep
           type="text"
           placeholder="Name, Rolle oder Thema suchen"
           aria-label="Expert:innen durchsuchen"
-          className="w-full px-4 py-3 bg-white border-2 border-zinc-200 rounded-none text-zinc-900 placeholder-zinc-500 focus:outline-hidden focus:border-zinc-900 transition-all font-sans text-lg"
+          className="w-full px-4 py-3 bg-paper border border-zinc-200 rounded-none text-zinc-900 placeholder-zinc-500 focus:outline-hidden focus:border-accent transition-all font-sans text-lg"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
@@ -297,7 +257,7 @@ export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, rep
                 key={cat}
                 onClick={() => setCategoryFilter(cat)}
                 aria-pressed={categoryFilter === cat}
-                className={`text-sm font-medium px-3 py-1.5 border transition-colors ${categoryFilter === cat ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-white text-zinc-600 border-zinc-300 hover:border-zinc-900'}`}
+                className={`text-sm font-medium px-3 py-1.5 border transition-colors ${categoryFilter === cat ? 'bg-accent text-white border-accent' : 'bg-paper text-zinc-600 border-zinc-300 hover:border-accent'}`}
               >
                 {cat === 'alle' ? 'Alle' : cat} ({count})
               </button>
@@ -318,22 +278,7 @@ export const ExpertList: React.FC<ExpertListProps> = ({ experts, setExperts, rep
             return (
               <li key={expert.id} className="flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-3 py-4">
                 <button onClick={() => setSelectedExpertId(expert.id)} className="group flex-1 min-w-0 flex items-start sm:items-center gap-4 text-left">
-                  <span className={`w-14 h-14 rounded-full overflow-hidden border-2 border-zinc-200 shrink-0 bg-zinc-100 flex items-center justify-center ${expert.active ? '' : 'grayscale opacity-60'}`}>
-                    {expert.imageUrl ? (
-                      <img
-                        src={expert.imageUrl}
-                        alt=""
-                        className="w-full h-full object-cover object-top"
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                        onError={(e) => { (e.target as HTMLImageElement).src = initialsAvatar(expert.name, 96); }}
-                      />
-                    ) : enrichingIds.has(expert.id) ? (
-                      <RefreshCw className="w-5 h-5 text-zinc-500 animate-spin" />
-                    ) : (
-                      <User className="w-6 h-6 text-zinc-500" />
-                    )}
-                  </span>
+                  <Portrait name={expert.name} imageUrl={expert.imageUrl} className={`w-14 ${expert.active ? '' : 'grayscale opacity-60'}`} />
                   <span className="min-w-0">
                     <span className="block font-bold text-lg leading-snug group-hover:underline underline-offset-4">{expert.name}</span>
                     <span className="block text-sm leading-relaxed text-zinc-700">
