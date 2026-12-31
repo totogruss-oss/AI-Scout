@@ -19,7 +19,7 @@ const C = {
   accent: '#2F6B4F',
 };
 
-const MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+const FONT = 'Inter, ui-sans-serif, system-ui, sans-serif';
 
 const YEAR_TICKS = [2026, 2028, 2030, 2032, 2034, 2036];
 const VERIFICATION_ORDER: Record<Verification, number> = { belegt: 0, teilweise: 1, unbelegt: 2 };
@@ -46,7 +46,7 @@ const triggerDownload = (href: string, fileName: string) => {
 const formatCheckedAt = (iso?: string) =>
   iso ? new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
 
-/** „2030 · hoch" bzw. Platzhalter, wenn keine Angabe vorliegt. */
+/** „2030 · hoch“ bzw. Platzhalter, wenn keine Angabe vorliegt. */
 const describePosition = (f?: ExpertForecast) =>
   f ? `${f.year ?? 'ohne Jahr'} · ${RISK_LABELS[f.risk]}` : 'noch nicht auf der Karte';
 
@@ -75,7 +75,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
     .sort((a, b) => VERIFICATION_ORDER[a.verification ?? 'unbelegt'] - VERIFICATION_ORDER[b.verification ?? 'unbelegt'] || dateValue(b.date) - dateValue(a.date)),
   [statements, expertById]);
   // Sammel-Übernahme nur für unauffällige Fälle: belegt, ohne Warnhinweis, Person schon auf der Karte.
-  // „Belegt" heißt nur, dass die Aussage existiert – nicht, dass Jahr und Stufe richtig gedeutet sind.
+  // „Belegt“ heißt nur, dass die Aussage existiert – nicht, dass Jahr und Stufe richtig gedeutet sind.
   const safeProposalIds = proposals
     .filter(p => p.verification === 'belegt' && reviewWarnings(p).length === 0 && forecastById.has(p.expertId))
     .map(p => p.id);
@@ -138,7 +138,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
           <g key={i}>
             <circle cx={pt.x} cy={pt.y} r={3.5} fill={C.paper} stroke={color} strokeWidth={1.5} />
             {isActive && (
-              <text x={pt.x} y={pt.y - 9} textAnchor="middle" fontFamily={MONO} fontSize={9} fill={C.accent}>{formatSourceDate(pt.date)}</text>
+              <text x={pt.x} y={pt.y - 9} textAnchor="middle" fontFamily={FONT} fontSize={13} fill={C.accent}>{formatSourceDate(pt.date)}</text>
             )}
           </g>
         ))}
@@ -176,7 +176,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
           fill={p.riskBacked ? color : C.paper}
           stroke={color} strokeWidth={2}
         />
-        <text x={p.labelX + (isActive && p.labelY === p.y + 4 ? (p.labelAnchor === 'start' ? 4 : -4) : 0)} y={p.labelY} textAnchor={p.labelAnchor} fontFamily={MONO} fontSize={12} fill={color} fontWeight={isActive ? 600 : 400} stroke={C.paper} strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">
+        <text x={p.labelX + (isActive && p.labelY === p.y + 4 ? (p.labelAnchor === 'start' ? 4 : -4) : 0)} y={p.labelY} textAnchor={p.labelAnchor} fontFamily={FONT} fontSize={13} fill={color} fontWeight={isActive ? 600 : 400} stroke={C.paper} strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">
           {p.label}
         </text>
       </g>
@@ -186,7 +186,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
   return (
     <div className="space-y-8">
       <header className="space-y-3">
-        <p className="font-mono text-[11px] uppercase tracking-widest text-zinc-500">
+        <p className="text-xs text-zinc-500">
           {placed.length} Personen · {staleCount > 0 ? `${staleCount} mit veralteter Angabe · ` : ''}zuletzt geprüft {formatCheckedAt(watch.checkedAt)}
         </p>
         <h2 className="editorial-headline text-4xl md:text-5xl text-zinc-900">Prognose-Landkarte</h2>
@@ -200,13 +200,13 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
       <section className="border border-zinc-300 p-4 sm:p-5 space-y-4" style={{ background: C.paper }} aria-live="polite">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[220px]">
-            <h3 className="font-mono text-[11px] uppercase tracking-widest" style={{ color: C.accent }}>Prognose-Wächter</h3>
+            <h3 className="text-sm font-bold">Prognose-Wächter</h3>
             <p className="text-sm text-zinc-700">
               {watch.running
                 ? 'Sucht gerade nach neuen Aussagen …'
                 : proposals.length
                   ? `${proposals.length} neue ${proposals.length === 1 ? 'Aussage wartet' : 'Aussagen warten'} auf deine Prüfung.`
-                  : 'Keine offenen Vorschläge. Läuft automatisch nach jedem Deep Research mit.'}
+                  : 'Keine offenen Vorschläge. Läuft automatisch nach jedem ausführlichen Bericht mit.'}
             </p>
             {watch.error && !watch.running && <p className="text-xs text-red-700 mt-1">{watch.error}</p>}
           </div>
@@ -214,7 +214,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
             <button
               onClick={() => onDecide(safeProposalIds, 'bestaetigt')}
               title="Nur Vorschläge, die belegt sind, keinen Warnhinweis haben und Personen betreffen, die schon auf der Karte stehen."
-              className="inline-flex items-center gap-1.5 text-xs font-mono border px-3 py-1.5 text-white hover:opacity-90" style={{ background: C.accent, borderColor: C.accent }}
+              className="inline-flex items-center gap-1.5 text-xs border px-3 py-1.5 text-white hover:opacity-90" style={{ background: C.accent, borderColor: C.accent }}
             >
               <Check className="w-3.5 h-3.5" /> {safeProposalIds.length} unauffällige übernehmen
             </button>
@@ -222,7 +222,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
           <button
             onClick={onRunWatch}
             disabled={watch.running}
-            className="inline-flex items-center gap-1.5 text-xs font-mono border border-zinc-900 px-3 py-1.5 hover:bg-zinc-900 hover:text-white transition-colors disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-zinc-900"
+            className="inline-flex items-center gap-1.5 text-xs border border-zinc-900 px-3 py-1.5 hover:bg-zinc-900 hover:text-white transition-colors disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-zinc-900"
           >
             {watch.running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             Jetzt prüfen
@@ -236,7 +236,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
               {flaggedAccepted.length} bereits übernommene {flaggedAccepted.length === 1 ? 'Aussage fällt' : 'Aussagen fallen'} nach den Prüfregeln auf
               (z. B. Jahreszahl ohne Zeitangabe im Zitat). Bitte noch einmal ansehen.
             </span>
-            <button onClick={() => onReopen(flaggedAccepted.map(s => s.id))} className="inline-flex items-center gap-1.5 text-xs font-mono border border-amber-700 px-3 py-1.5 hover:bg-amber-100">
+            <button onClick={() => onReopen(flaggedAccepted.map(s => s.id))} className="inline-flex items-center gap-1.5 text-xs border border-amber-700 px-3 py-1.5 hover:bg-amber-100">
               <Undo2 className="w-3.5 h-3.5" /> Zurück in den Eingang
             </button>
           </div>
@@ -250,28 +250,28 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
               const next = deriveForecasts(statements.map(s => (s.id === p.id ? { ...s, status: 'bestaetigt' as const } : s)))
                 .find(f => f.expertId === p.expertId);
               return (
-                <li key={p.id} className="border border-zinc-200 bg-white p-4 space-y-2">
+                <li key={p.id} className="border border-zinc-200 bg-paper p-4 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-zinc-900">{expert.name}</span>
-                    <span className="font-mono text-[11px] text-zinc-500">{new Date(p.date).toLocaleDateString('de-DE')}</span>
+                    <span className="text-xs text-zinc-500">{new Date(p.date).toLocaleDateString('de-DE')}</span>
                     <VerificationBadge level={p.verification} />
                   </div>
-                  {p.timeline && <p className="text-sm text-zinc-800"><span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500 mr-2">Zeitpunkt{p.year ? ` · ${p.year}` : ''}</span>{p.timeline}</p>}
-                  {p.risk && <p className="text-sm text-zinc-800"><span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500 mr-2">Risiko · {RISK_LABELS[p.risk]}</span>{p.riskText}</p>}
+                  {p.timeline && <p className="text-sm text-zinc-800"><span className="text-xs text-zinc-500 mr-2">Zeitpunkt{p.year ? ` · ${p.year}` : ''}</span>{p.timeline}</p>}
+                  {p.risk && <p className="text-sm text-zinc-800"><span className="text-xs text-zinc-500 mr-2">Risiko · {RISK_LABELS[p.risk]}</span>{p.riskText}</p>}
                   {p.quote && <p className="editorial-text text-sm italic text-zinc-600">„{p.quote.replace(/^["„“]|["“”]$/g, '')}"</p>}
                   {reviewWarnings(p).filter(w => !w.startsWith('Quelle nicht')).map(w => (
                     <p key={w} className="flex items-start gap-1.5 text-xs text-amber-800"><AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" />{w}</p>
                   ))}
-                  <p className="font-mono text-[11px] text-zinc-600">
+                  <p className="text-xs text-zinc-600">
                     Karte: {describePosition(current)} → <span style={{ color: C.accent }}>{describePosition(next)}</span>
                   </p>
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <span className="text-xs"><SourceLink source={p.source} /></span>
                     <span className="ml-auto flex gap-2">
-                      <button onClick={() => onDecide([p.id], 'verworfen')} className="inline-flex items-center gap-1 text-xs font-mono border border-zinc-300 px-2.5 py-1 hover:border-zinc-900">
+                      <button onClick={() => onDecide([p.id], 'verworfen')} className="inline-flex items-center gap-1 text-xs border border-zinc-300 px-2.5 py-1 hover:border-zinc-900">
                         <X className="w-3.5 h-3.5" /> Verwerfen
                       </button>
-                      <button onClick={() => onDecide([p.id], 'bestaetigt')} className="inline-flex items-center gap-1 text-xs font-mono border px-2.5 py-1 text-white hover:opacity-90" style={{ background: C.accent, borderColor: C.accent }}>
+                      <button onClick={() => onDecide([p.id], 'bestaetigt')} className="inline-flex items-center gap-1 text-xs border px-2.5 py-1 text-white hover:opacity-90" style={{ background: C.accent, borderColor: C.accent }}>
                         <Check className="w-3.5 h-3.5" /> Übernehmen
                       </button>
                     </span>
@@ -283,8 +283,9 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
         )}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <figure className="border border-zinc-300 p-3 sm:p-5" style={{ background: C.paper }}>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <figure className="min-w-0 border border-zinc-300 p-3 sm:p-5" style={{ background: C.paper }}>
+          <p className="sm:hidden mb-2 text-sm text-zinc-700">Zum Weiterschauen seitlich wischen. Tippe auf einen Namen für Details.</p>
           <div className="overflow-x-auto">
           <svg
             ref={svgRef}
@@ -298,13 +299,13 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
 
             {/* Feld ohne Jahreszahl */}
             <rect x={MAP.bandLeft} y={MAP.top - 24} width={MAP.bandRight - MAP.bandLeft} height={MAP.bottom - MAP.top + 48} fill={C.band} />
-            <text x={MAP.bandLeft + 10} y={MAP.top - 8} fontFamily={MONO} fontSize={10} fill={C.muted} letterSpacing={1}>OHNE JAHRESZAHL</text>
+            <text x={MAP.bandLeft + 10} y={MAP.top - 8} fontFamily={FONT} fontSize={13} fill={C.muted}>Ohne Jahreszahl</text>
 
             {/* Rasterlinien Risiko */}
             {([1, 2, 3, 4, 5] as const).map(r => (
               <g key={r}>
                 <line x1={MAP.plotLeft - 10} x2={MAP.bandRight} y1={riskToY(r)} y2={riskToY(r)} stroke={C.grid} strokeWidth={1} />
-                <text x={MAP.plotLeft - 18} y={riskToY(r) + 4} textAnchor="end" fontFamily={MONO} fontSize={11} fill={C.muted}>
+                <text x={MAP.plotLeft - 18} y={riskToY(r) + 4} textAnchor="end" fontFamily={FONT} fontSize={13} fill={C.muted}>
                   {RISK_LABELS[r]}
                 </text>
               </g>
@@ -314,35 +315,35 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
             {YEAR_TICKS.map(y => (
               <g key={y}>
                 <line x1={yearToX(y)} x2={yearToX(y)} y1={MAP.top - 10} y2={MAP.bottom + 6} stroke={C.grid} strokeWidth={1} />
-                <text x={yearToX(y)} y={MAP.bottom + 24} textAnchor="middle" fontFamily={MONO} fontSize={11} fill={C.muted}>{y}</text>
+                <text x={yearToX(y)} y={MAP.bottom + 24} textAnchor="middle" fontFamily={FONT} fontSize={13} fill={C.muted}>{y}</text>
               </g>
             ))}
-            <text x={(MAP.plotLeft + MAP.yearRight) / 2} y={MAP.height - 12} textAnchor="middle" fontFamily={MONO} fontSize={10} fill={C.muted} letterSpacing={1}>
-              ERWARTET TRANSFORMATIVE KI AB →
+            <text x={(MAP.plotLeft + MAP.yearRight) / 2} y={MAP.height - 12} textAnchor="middle" fontFamily={FONT} fontSize={13} fill={C.muted}>
+              Transformative KI ab →
             </text>
             <text
               transform={`translate(16 ${(MAP.top + MAP.bottom) / 2}) rotate(-90)`}
-              textAnchor="middle" fontFamily={MONO} fontSize={10} fill={C.muted} letterSpacing={1}
+              textAnchor="middle" fontFamily={FONT} fontSize={13} fill={C.muted}
             >
-              SORGE VOR KATASTROPHE →
+              Sorge vor Katastrophe →
             </text>
 
             {/* Heute-Markierung */}
-            <text x={yearToX(2026) + 4} y={MAP.top - 8} fontFamily={MONO} fontSize={10} fill={C.accent}>heute</text>
+            <text x={yearToX(2026) + 4} y={MAP.top - 8} fontFamily={FONT} fontSize={13} fill={C.accent}>heute</text>
             <line x1={yearToX(2026) + 0.5} x2={yearToX(2026) + 0.5} y1={MAP.top - 4} y2={MAP.bottom + 6} stroke={C.accent} strokeWidth={1} strokeDasharray="2 3" />
 
             {placed.map(renderTrail)}
             {placed.map(renderPoint)}
 
             {/* Fußzeile: reist bei SVG/PNG-Export mit */}
-            <text x={MAP.width - 10} y={MAP.height - 12} textAnchor="end" fontFamily={MONO} fontSize={9} fill={C.faint}>
+            <text x={MAP.width - 10} y={MAP.height - 12} textAnchor="end" fontFamily={FONT} fontSize={13} fill={C.muted}>
               AI Scout · {formatSourceDate(todayIso())} · ● belegt  ○ Einordnung  ┄ frühere Aussage
             </text>
           </svg>
           </div>
-          <figcaption className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[11px] text-zinc-600">
+          <figcaption className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-600">
             <span className="inline-flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-full bg-zinc-900" /> Risiko belegt</span>
-            <span className="inline-flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-full border-2 border-zinc-900" /> eigene Einordnung</span>
+            <span className="inline-flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-300" /> eigene Einordnung</span>
             <span className="inline-flex items-center gap-1.5"><span className="inline-block w-5 border-t border-dashed border-zinc-400" /> frühere Aussage</span>
             <span className="inline-flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-full bg-zinc-900 opacity-40" /> älter als 6 Monate</span>
             <span className="ml-auto flex gap-2">
@@ -361,24 +362,24 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
           {active ? (
             <>
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">{active.expert.category}</p>
+                <p className="text-xs text-zinc-500">{active.expert.category}</p>
                 <h3 className="editorial-headline text-2xl text-zinc-900">{active.expert.name}</h3>
                 <p className="text-xs text-zinc-500">{active.expert.role}</p>
                 {active.forecast.stale && (
-                  <p className="mt-2 inline-block font-mono text-[10px] uppercase tracking-widest border border-amber-300 bg-amber-50 text-amber-800 px-1.5 py-0.5">
+                  <p className="mt-2 inline-block text-xs border border-amber-300 bg-amber-50 text-amber-800 px-1.5 py-0.5">
                     veraltet · neueste Aussage {formatSourceDate(active.forecast.asOf)}
                   </p>
                 )}
               </div>
               <div className="space-y-1">
-                <p className="font-mono text-[10px] uppercase tracking-widest" style={{ color: C.accent }}>
+                <p className="text-xs" style={{ color: C.accent }}>
                   Zeithorizont{active.forecast.year ? ` · ${active.forecast.year}` : ''}
                 </p>
                 <p className="editorial-text text-sm leading-relaxed text-zinc-800">{active.forecast.timeline}</p>
                 {active.forecast.timelineSource && <p className="text-xs"><SourceLink source={active.forecast.timelineSource} /></p>}
               </div>
               <div className="space-y-1">
-                <p className="font-mono text-[10px] uppercase tracking-widest" style={{ color: C.accent }}>
+                <p className="text-xs" style={{ color: C.accent }}>
                   Sorge vor Katastrophe · {RISK_LABELS[active.forecast.risk]}
                 </p>
                 <p className="editorial-text text-sm leading-relaxed text-zinc-800">{active.forecast.riskText}</p>
@@ -386,15 +387,15 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
               </div>
               {activeHistory.length > 0 && (
                 <div className="space-y-1.5 border-t border-zinc-200 pt-3">
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">Verlauf</p>
+                  <p className="text-xs text-zinc-500">Verlauf</p>
                   <ol className="space-y-1.5">
                     {activeHistory.map(s => (
                       <li key={s.id} className="text-xs text-zinc-700 leading-snug">
-                        <span className="font-mono text-zinc-500 mr-1.5">{formatSourceDate(s.date)}</span>
+                        <span className="text-zinc-500 mr-1.5">{formatSourceDate(s.date)}</span>
                         {s.year ? `${s.year}: ` : ''}{s.timeline ?? (s.risk ? `Risiko ${RISK_LABELS[s.risk]}` : '')}
                         {reviewWarnings(s).length > 0 && <AlertTriangle className="inline w-3 h-3 ml-1 text-amber-700" aria-label="Warnhinweis" />}
                         {s.origin === 'waechter' && (
-                          <button onClick={() => onReopen([s.id])} className="ml-1.5 inline-flex items-center gap-0.5 font-mono text-[10px] text-zinc-500 underline decoration-zinc-300 hover:text-zinc-900" title="Zurück in den Eingang">
+                          <button onClick={() => onReopen([s.id])} className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-zinc-500 underline decoration-zinc-300 hover:text-zinc-900" title="Zurück in den Eingang">
                             <Undo2 className="w-3 h-3" /> zurück
                           </button>
                         )}
@@ -412,10 +413,10 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
 
       {/* Tabellenansicht: zum Nachprüfen und für Screenreader */}
       <section className="space-y-3">
-        <h3 className="font-mono text-[11px] uppercase tracking-widest text-zinc-500">Alle Einordnungen mit Quellen</h3>
+        <h3 className="editorial-headline font-bold text-xl mb-2">Alle Einordnungen mit Quellen</h3>
         <div className="overflow-x-auto border border-zinc-200">
           <table className="w-full text-sm">
-            <thead className="bg-zinc-50 text-left font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+            <thead className="bg-zinc-50 text-left text-xs text-zinc-500">
               <tr>
                 <th className="px-3 py-2">Person</th>
                 <th className="px-3 py-2">Jahr</th>
@@ -434,7 +435,7 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
                   <td className="px-3 py-2 text-zinc-700 whitespace-nowrap">
                     {RISK_LABELS[p.forecast.risk]}{p.riskBacked ? '' : ' (Einordnung)'}
                   </td>
-                  <td className={`px-3 py-2 whitespace-nowrap font-mono text-xs ${p.forecast.stale ? 'text-amber-700' : 'text-zinc-600'}`}>
+                  <td className={`px-3 py-2 whitespace-nowrap text-xs ${p.forecast.stale ? 'text-amber-700' : 'text-zinc-600'}`}>
                     {formatSourceDate(p.forecast.asOf)}{p.forecast.stale ? ' · veraltet' : ''}
                   </td>
                   <td className="px-3 py-2 text-xs space-y-1">
@@ -452,15 +453,15 @@ export const ForecastMap: React.FC<ForecastMapProps> = ({ experts, statements, w
       {/* Methodik */}
       <section className="border-t border-zinc-200 pt-6 grid gap-6 md:grid-cols-2 text-sm text-zinc-700">
         <div className="space-y-2">
-          <h3 className="font-mono text-[11px] uppercase tracking-widest text-zinc-500">So ist die Karte zu lesen</h3>
-          <p>Eine Jahreszahl steht nur, wenn die Person einen Zeitpunkt selbst genannt hat; bei Spannen gilt die Mitte. „Transformative KI" heißt dabei nicht für alle dasselbe: AGI, „powerful AI" oder vollständig automatisierte KI-Forschung. Die Karte zeigt Tendenzen, keinen exakten Vergleich.</p>
-          <p>Der Prognose-Wächter sucht nach jedem Deep Research nach neuen Aussagen. Neue Funde verändern die Karte erst, wenn du sie übernimmst. Frühere Positionen bleiben als gestrichelte Spur sichtbar. Kuratierte Ausgangsdaten: Stand {formatSourceDate(FORECASTS_AS_OF)}.</p>
+          <h3 className="editorial-headline font-bold text-xl mb-2">So ist die Karte zu lesen</h3>
+          <p>Eine Jahreszahl steht nur, wenn die Person einen Zeitpunkt selbst genannt hat; bei Spannen gilt die Mitte. „Transformative KI“ heißt dabei nicht für alle dasselbe: AGI, „powerful AI“ oder vollständig automatisierte KI-Forschung. Die Karte zeigt Tendenzen, keinen exakten Vergleich.</p>
+          <p>Der Prognose-Wächter sucht nach jedem ausführlichen Bericht nach neuen Aussagen. Neue Funde verändern die Karte erst, wenn du sie übernimmst. Frühere Positionen bleiben als gestrichelte Spur sichtbar. Kuratierte Ausgangsdaten: Stand {formatSourceDate(FORECASTS_AS_OF)}.</p>
         </div>
         <div className="space-y-2">
-          <h3 className="font-mono text-[11px] uppercase tracking-widest text-zinc-500">Stufen der Risiko-Achse</h3>
+          <h3 className="editorial-headline font-bold text-xl mb-2">Stufen der Risiko-Achse</h3>
           <ul className="space-y-1">
             {([5, 4, 3, 2, 1] as const).map(r => (
-              <li key={r}><span className="font-mono text-xs text-zinc-500 inline-block w-24">{RISK_LABELS[r]}</span>{RISK_DESCRIPTIONS[r]}</li>
+              <li key={r}><span className="text-xs text-zinc-500 inline-block w-24">{RISK_LABELS[r]}</span>{RISK_DESCRIPTIONS[r]}</li>
             ))}
           </ul>
         </div>

@@ -224,9 +224,12 @@ REGELN: Erfinde nichts. Wenn etwas unklar ist, lass das Feld leer. Keine Bild-UR
   }
 };
 
-export const generateFastScan = async (onProgress: (msg: string) => void): Promise<FastScanResult> => {
+/** Meldet den Stand einer Recherche; fraction (0–1) fehlt, wenn er sich nicht messen lässt. */
+export type ProgressFn = (msg: string, fraction?: number) => void;
+
+export const generateFastScan = async (onProgress: ProgressFn, signal?: AbortSignal): Promise<FastScanResult> => {
   const ai = getClient();
-  onProgress("Starte Fast Scan mit Google Search...");
+  onProgress("Sucht nach den wichtigsten KI-Nachrichten …");
 
   const prompt = `Erstelle einen schnellen, prägnanten Überblick über die wichtigsten KI-News und Entwicklungen der letzten 24-48 Stunden. Heute ist der ${new Date().toLocaleDateString("de-DE")}. 
 Fokussiere dich auf bahnbrechende Modelle, wichtige Unternehmensentscheidungen (OpenAI, Google, Anthropic, Meta, etc.), neue Tools oder relevante Regulierungen.
@@ -238,6 +241,7 @@ Formatiere die Antwort in Markdown mit einer kurzen Einleitung und Bulletpoints 
       contents: prompt,
       config: {
         tools: [{ googleSearch: {} }],
+        abortSignal: signal,
       }
     });
 
@@ -278,8 +282,9 @@ const statusOf = (error: unknown): number | undefined => {
 export const isQuotaError = (error: unknown): boolean => statusOf(error) === 429;
 
 /** Wiederholt bei vorübergehenden Fehlern (Überlastung, Mengenbegrenzung). */
-const withRetry = async <T,>(task: () => Promise<T>, delays = [4000, 12000]): Promise<T> => {
+const withRetry = async <T,>(task: () => Promise<T>, signal?: AbortSignal, delays = [4000, 12000]): Promise<T> => {
   for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted();
     try {
       return await task();
     } catch (error) {
@@ -292,15 +297,16 @@ const withRetry = async <T,>(task: () => Promise<T>, delays = [4000, 12000]): Pr
 };
 
 /** Ein Suchlauf für eine kleine Gruppe von Personen. Antwort als Text, damit die Suchbelege je Textstelle mitkommen. */
-const searchBatch = async (ai: GoogleGenAI, batch: ExpertBatch, today: Date): Promise<BatchResult> => {
+const searchBatch = async (ai: GoogleGenAI, batch: ExpertBatch, today: Date, signal?: AbortSignal): Promise<BatchResult> => {
   const response = await withRetry(() => ai.models.generateContent({
     model: REPORT_MODEL,
     contents: buildSearchPrompt(batch, today),
     config: {
       systemInstruction: SEARCH_SYSTEM_PROMPT,
       tools: [{ googleSearch: {} }],
+      abortSignal: signal,
     },
-  }));
+  }), signal);
   const grounding = response.candidates?.[0]?.groundingMetadata as GroundingInfo | undefined;
   const result = processBatchResponse(response.text || '', grounding, batch, today);
   // Hilft beim Nachvollziehen in der Browser-Konsole, falls Einstufungen überraschen.
@@ -311,12 +317,13 @@ const searchBatch = async (ai: GoogleGenAI, batch: ExpertBatch, today: Date): Pr
 };
 
 /** Zweiter Schritt: Einordnung nur auf Basis der geprüften Funde – ohne Suche, damit nichts Neues dazukommt. */
-const synthesize = async (ai: GoogleGenAI, items: ReportItem[], today: Date): Promise<{ title: string; intro: string; actionSteps: string[]; topItems: unknown }> => {
+const synthesize = async (ai: GoogleGenAI, items: ReportItem[], today: Date, signal?: AbortSignal): Promise<{ title: string; intro: string; actionSteps: string[]; topItems: unknown }> => {
   const response = await withRetry(() => ai.models.generateContent({
     model: REPORT_MODEL,
     contents: buildSynthesisPrompt(items, today),
     config: {
       systemInstruction: SYNTHESIS_SYSTEM_PROMPT,
+      abortSignal: signal,
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.OBJECT,
@@ -329,7 +336,7 @@ const synthesize = async (ai: GoogleGenAI, items: ReportItem[], today: Date): Pr
         required: ["title", "intro", "actionSteps", "topItems"],
       },
     },
-  }));
+  }), signal);
   const data = JSON.parse(response.text || "{}");
   return {
     title: typeof data.title === 'string' ? data.title : '',
@@ -344,10 +351,14 @@ const synthesize = async (ai: GoogleGenAI, items: ReportItem[], today: Date): Pr
  *  1. Suche in kleinen Gruppen (je Kategorie), damit keine Person untergeht.
  *  2. Prüfung jedes Fundes: Datum im Zeitraum? Durch Suchquellen gestützt?
  *  3. Einordnung nur auf Basis der geprüften Funde.
+ *
+ * Bricht der Aufrufer über `signal` ab, starten keine weiteren Anfragen mehr.
+ * Bereits laufende kann Google trotzdem noch berechnen.
  */
 export const generateResearchReport = async (
   experts: Expert[],
-  onProgress: (msg: string) => void
+  onProgress: ProgressFn,
+  signal?: AbortSignal,
 ): Promise<Report> => {
   const ai = getClient();
   const today = new Date();
@@ -362,22 +373,24 @@ export const generateResearchReport = async (
   let lastError: unknown;
   let done = 0;
 
-  onProgress(`Suche läuft: 0 von ${batches.length} Gruppen …`);
+  onProgress(`Sucht nach neuen Beiträgen: 0 von ${batches.length} Gruppen fertig`, 0);
   const queue = [...batches];
   const worker = async () => {
     for (let batch = queue.shift(); batch; batch = queue.shift()) {
+      signal?.throwIfAborted();
       // Ist das Kontingent erschöpft, bringen weitere Versuche nur Wartezeit.
       if (isQuotaError(lastError)) { failed.push(...batch.experts); done++; continue; }
       try {
-        results.push(await searchBatch(ai, batch, today));
+        results.push(await searchBatch(ai, batch, today, signal));
         searched.push(...batch.experts);
       } catch (error) {
+        if (signal?.aborted) throw error;
         console.error(`Suchlauf „${batch.label}" fehlgeschlagen:`, error);
         lastError = error;
         failed.push(...batch.experts);
       }
       done++;
-      onProgress(`Suche läuft: ${done} von ${batches.length} Gruppen (${batch.label}) …`);
+      onProgress(`Sucht nach neuen Beiträgen: ${done} von ${batches.length} Gruppen fertig`, (done / batches.length) * 0.8);
     }
   };
   await Promise.all(Array.from({ length: Math.min(SEARCH_CONCURRENCY, batches.length) }, worker));
@@ -385,12 +398,15 @@ export const generateResearchReport = async (
   // Wenn gar kein Suchlauf geklappt hat, ist das ein Fehler und kein leerer Bericht.
   if (searched.length === 0) throw lastError ?? new Error("Die Suche ist fehlgeschlagen.");
 
-  onProgress("Prüfe Quellen und Daten …");
+  signal?.throwIfAborted();
+  onProgress("Prüft Quellen und Daten …", 0.85);
   const merged = mergeItems(results.flatMap(r => r.items));
   const items: ReportItem[] = await Promise.all(merged.map(async item => ({
     ...item,
     linkStatus: await validateLink(item.sourceUrl, item.sourceName),
   })));
+
+  signal?.throwIfAborted();
 
   const quality = buildQuality({
     items,
@@ -407,9 +423,9 @@ export const generateResearchReport = async (
   let text = { title: EMPTY_REPORT_TEXT.title, intro: EMPTY_REPORT_TEXT.intro, actionSteps: [] as string[] };
   let picks: unknown;
   if (items.length > 0) {
-    onProgress("Schreibe Einordnung …");
+    onProgress("Schreibt die Zusammenfassung …", 0.92);
     try {
-      const synthesis = await synthesize(ai, basis, today);
+      const synthesis = await synthesize(ai, basis, today, signal);
       picks = synthesis.topItems;
       text = {
         title: synthesis.title || "KI-Update",
@@ -418,6 +434,7 @@ export const generateResearchReport = async (
         actionSteps: supported.length > 0 ? synthesis.actionSteps : [],
       };
     } catch (error) {
+      if (signal?.aborted) throw error;
       // Die geprüften Funde sind das Wertvolle – daran soll der Bericht nicht scheitern.
       console.error("Einordnung fehlgeschlagen:", error);
       text = { title: "KI-Update", intro: "Die Einordnung konnte nicht erstellt werden. Die geprüften Funde stehen unten.", actionSteps: [] };
@@ -428,7 +445,7 @@ export const generateResearchReport = async (
   const highlighted = selectTopItems(picks, basis);
   const finalItems = [...highlighted, ...items.filter(i => !basis.includes(i)).map(i => ({ ...i, highlight: false }))];
 
-  onProgress("Fertig!");
+  onProgress("Fertig!", 1);
   return {
     id: crypto.randomUUID(),
     createdAt: today.toISOString(),

@@ -166,6 +166,19 @@ describe('generateResearchReport', () => {
     expect(generateContent).toHaveBeenCalledTimes(8);
   });
 
+  it('startet nach einem Abbruch keine weiteren Anfragen und liefert keinen Bericht', async () => {
+    const many = Array.from({ length: 24 }, (_, i) => expert(String(i), `Person ${i}`, 'Praxis & Engineering'));
+    const controller = new AbortController();
+    generateContent.mockImplementation(async (request: any) => {
+      expect(request.config.abortSignal).toBe(controller.signal);
+      controller.abort();
+      return searchResponse('=== KEINE FUNDE ===');
+    });
+    await expect(generateResearchReport(many, () => {}, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    // Höchstens die zwei bereits laufenden Suchen, keine der übrigen Gruppen und keine Zusammenfassung.
+    expect(generateContent.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
   it('bricht ohne aktive Personen sofort ab', async () => {
     await expect(generateResearchReport([{ ...EXPERTS[0], active: false }], () => {})).rejects.toThrow('Keine aktiven Personen');
     expect(generateContent).not.toHaveBeenCalled();

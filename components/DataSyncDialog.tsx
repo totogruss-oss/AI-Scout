@@ -40,7 +40,7 @@ const StatusLine: React.FC<{ status: TargetStatus; connectedText: string }> = ({
 
 const Section: React.FC<{ icon: React.ReactNode; title: string; children: React.ReactNode }> = ({ icon, title, children }) => (
   <section className="space-y-3 border-t border-zinc-200 pt-5 first:border-t-0 first:pt-0">
-    <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-widest">
+    <h3 className="flex items-center gap-2 text-sm font-bold">
       {icon}
       {title}
     </h3>
@@ -48,9 +48,9 @@ const Section: React.FC<{ icon: React.ReactNode; title: string; children: React.
   </section>
 );
 
-const btn = 'inline-flex items-center justify-center gap-2 px-4 py-2 border-2 border-zinc-900 font-bold text-xs uppercase tracking-widest hover:bg-zinc-100 disabled:opacity-40';
-const btnPrimary = 'inline-flex items-center justify-center gap-2 px-4 py-2 border-2 border-zinc-900 bg-zinc-900 text-white font-bold text-xs uppercase tracking-widest hover:bg-zinc-800 disabled:opacity-40';
-const btnQuiet = 'inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-zinc-500 hover:text-red-700';
+const btn = 'inline-flex items-center justify-center gap-2 px-4 py-2 border border-zinc-500 font-bold text-xs hover:bg-zinc-100 disabled:opacity-40';
+const btnPrimary = 'inline-flex items-center justify-center gap-2 px-4 py-2 border border-accent bg-accent text-white font-bold text-xs hover:bg-accent-dark disabled:opacity-40';
+const btnQuiet = 'inline-flex items-center gap-1.5 text-xs font-bold text-zinc-500 hover:text-red-700';
 
 export const DataSyncDialog: React.FC<DataSyncDialogProps> = ({ isOpen, onClose, sync }) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,7 +59,11 @@ export const DataSyncDialog: React.FC<DataSyncDialogProps> = ({ isOpen, onClose,
   useEffect(() => {
     if (!isOpen) return;
     setImportMsg(null);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
@@ -90,11 +94,11 @@ export const DataSyncDialog: React.FC<DataSyncDialogProps> = ({ isOpen, onClose,
       aria-labelledby="sync-title"
     >
       <div
-        className="bg-white text-zinc-900 border-2 border-zinc-900 w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="bg-paper text-zinc-900 border border-zinc-300 w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b-2 border-zinc-900 px-6 py-4">
-          <h2 id="sync-title" className="flex items-center gap-3 text-xl font-black uppercase tracking-tight">
+        <div className="flex items-center justify-between border-b border-zinc-300 px-6 py-4">
+          <h2 id="sync-title" className="flex items-center gap-3 text-xl font-bold">
             <DatabaseBackup className="w-5 h-5" />
             Daten &amp; Sicherung
           </h2>
@@ -106,7 +110,7 @@ export const DataSyncDialog: React.FC<DataSyncDialogProps> = ({ isOpen, onClose,
         <div className="px-6 py-6 space-y-6">
           <p className="text-sm text-zinc-700 leading-relaxed">
             Deine Recherchen, Markierungen und Expertenliste liegen zunächst nur in diesem Browser. Damit sie nicht
-            verloren gehen und auf anderen Geräten verfügbar sind, wähle einen Speicherort. Der API-Key wird dabei
+            verloren gehen und auf anderen Geräten verfügbar sind, wähle einen Speicherort. Dein Google-Schlüssel wird dabei
             nie mitgespeichert.
           </p>
 

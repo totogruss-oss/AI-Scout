@@ -27,20 +27,20 @@ export const RelativeTimeBadge: React.FC<{ dateStr: string }> = ({ dateStr }) =>
     colorClass = 'bg-zinc-50 text-zinc-500 border-zinc-200';
   } else if (diffDays < 60) {
     text = 'Vor 1 Monat';
-    colorClass = 'bg-zinc-50 text-zinc-400 border-zinc-200';
+    colorClass = 'bg-zinc-50 text-zinc-500 border-zinc-200';
   } else if (diffDays < 365) {
     text = `Vor ${Math.floor(diffDays / 30)} Monaten`;
-    colorClass = 'bg-zinc-50 text-zinc-400 border-zinc-200';
+    colorClass = 'bg-zinc-50 text-zinc-500 border-zinc-200';
   } else if (diffDays < 730) {
     text = 'Vor 1 Jahr';
-    colorClass = 'bg-zinc-50 text-zinc-400 border-zinc-200';
+    colorClass = 'bg-zinc-50 text-zinc-500 border-zinc-200';
   } else {
     text = `Vor ${Math.floor(diffDays / 365)} Jahren`;
-    colorClass = 'bg-zinc-50 text-zinc-400 border-zinc-200';
+    colorClass = 'bg-zinc-50 text-zinc-500 border-zinc-200';
   }
 
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest border ${colorClass}`}>
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold border ${colorClass}`}>
       <Clock className="w-3 h-3" />
       {text}
     </span>

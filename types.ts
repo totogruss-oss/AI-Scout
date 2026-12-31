@@ -160,6 +160,8 @@ export interface AppState {
   isGenerating: boolean;
   generatingType?: 'quick' | 'deep';
   progressMessage: string;
+  /** 0 bis 1; fehlt, wenn sich der Fortschritt nicht messen lässt. */
+  progressFraction?: number;
 }
 /** Quelle einer Prognose-Angabe auf der Landkarte. */
 export interface ForecastSource {

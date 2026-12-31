@@ -1,13 +1,19 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Report, LinkStatus, ReportItem, Highlight } from '../types';
-import { Share2, Copy, Calendar, Newspaper, Youtube, FileText, MessageSquare, Mic, Link as LinkIcon, Lock, AlertTriangle, Download, Loader2, Volume2, Play, Pause, Square, Volume1, VolumeX, BookmarkPlus } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Expert, Report, LinkStatus, ReportItem, Highlight } from '../types';
+import { Share2, Copy, Calendar, Newspaper, Youtube, FileText, MessageSquare, Mic, Link as LinkIcon, Lock, AlertTriangle, Download, Loader2, Volume2, Play, Pause, Square, Volume1, VolumeX, BookmarkPlus, BookmarkCheck } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas-pro';
-import { getReportAudioUrl } from '../services/geminiService';
+import { getReportAudioUrl, isQuotaError } from '../services/geminiService';
+import { MissingApiKeyError } from '../services/apiKeyStore';
+import { Portrait, findExpert } from './Portrait';
+import { notify } from './Notifications';
 import { VerificationBadge, QualitySummary, attributionLabel, formatItemDate } from './VerificationBadge';
 
 interface NewsletterProps {
   report: Report;
+  experts?: Expert[];
+  highlights?: Highlight[];
   onSaveHighlight?: (highlight: Highlight) => void;
 }
 
@@ -31,25 +37,25 @@ const getSourceIcon = (type: string) => {
 const ValidationBadge: React.FC<{ status?: LinkStatus }> = ({ status }) => {
   if (status === 'paywall') {
     return (
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200" title="Diese Quelle erfordert möglicherweise ein kostenpflichtiges Abonnement.">
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-bold bg-amber-100 text-amber-700 border border-amber-200" title="Diese Quelle erfordert möglicherweise ein kostenpflichtiges Abonnement.">
         <Lock className="w-3 h-3" />
-        PAYWALL MÖGLICH
+        Bezahlschranke möglich
       </span>
     );
   }
   if (status === 'warning') {
     return (
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[10px] font-bold bg-red-50 text-red-600 border border-red-100" title="Die Seite wurde nicht gefunden (Fehler 404 oder 410).">
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-bold bg-red-50 text-red-600 border border-red-100" title="Die Seite wurde nicht gefunden (Fehler 404 oder 410).">
         <AlertTriangle className="w-3 h-3" />
-        NICHT ERREICHBAR
+        Nicht erreichbar
       </span>
     );
   }
   if (status === 'accessible') {
     return (
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[10px] font-bold bg-emerald-50 text-emerald-600 border border-emerald-100" title="Die Seite war beim Erstellen des Berichts erreichbar. Das sagt nichts über den Inhalt aus.">
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-bold text-zinc-600 border border-zinc-300" title="Die Seite war beim Erstellen des Berichts erreichbar. Das sagt nichts über den Inhalt aus.">
         <LinkIcon className="w-3 h-3" />
-        ERREICHBAR
+        Erreichbar
       </span>
     );
   }
@@ -57,6 +63,25 @@ const ValidationBadge: React.FC<{ status?: LinkStatus }> = ({ status }) => {
 };
 
 // Helper for time formatting
+const toolBtn = 'inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-zinc-700 bg-paper border border-zinc-300 hover:border-zinc-900 hover:text-zinc-900 transition-colors disabled:opacity-50';
+
+const A4_RATIO = 297 / 210;
+
+/** Richtet die Kopie des Berichts fürs PDF her; die sichtbare Seite bleibt unberührt. */
+const preparePdfPage = (doc: Document, root: HTMLElement) => {
+  // Weißes statt getöntes Papier: spart Toner und sieht ausgedruckt sauber aus.
+  doc.documentElement.style.setProperty('--color-paper', '#ffffff');
+  // Was über den Seitenrand ragen würde, beginnt auf der nächsten Seite.
+  const page = root.offsetWidth * A4_RATIO;
+  root.querySelectorAll<HTMLElement>('article, section').forEach(block => {
+    if (block.querySelector('article')) return;
+    const { top, height } = block.getBoundingClientRect();
+    const start = (top - root.getBoundingClientRect().top) % page;
+    if (height > page || start + height <= page) return;
+    block.style.marginTop = `${parseFloat(getComputedStyle(block).marginTop) + page - start}px`;
+  });
+};
+
 const formatTime = (seconds: number) => {
     if (!seconds || isNaN(seconds) || !isFinite(seconds)) return "00:00";
     const mins = Math.floor(seconds / 60);
@@ -64,7 +89,7 @@ const formatTime = (seconds: number) => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
 };
 
-export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight }) => {
+export const Newsletter: React.FC<NewsletterProps> = ({ report, experts = [], highlights = [], onSaveHighlight }) => {
   const contentRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   
@@ -82,57 +107,51 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
   const [volume, setVolume] = useState(1);
 
   // Highlight State
-  const [selection, setSelection] = useState<{ text: string, x: number, y: number, item: ReportItem | null } | null>(null);
+  const [selection, setSelection] = useState<{ text: string, x: number, y: number, item: ReportItem } | null>(null);
 
+  // Auswahl über selectionchange beobachten: funktioniert mit Maus, Finger und Tastatur.
   useEffect(() => {
-    const handleGlobalMouseUp = () => {
-      // Small delay to allow click on the button itself to register
-      setTimeout(() => {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed || sel.toString().trim().length === 0) {
-          setSelection(null);
-        }
-      }, 100);
-    };
-    document.addEventListener('mouseup', handleGlobalMouseUp);
-    return () => document.removeEventListener('mouseup', handleGlobalMouseUp);
-  }, []);
-
-  const handleArticleMouseUp = (e: React.MouseEvent, item: ReportItem) => {
-    e.stopPropagation(); // Prevent global from clearing immediately
-    const sel = window.getSelection();
-    const text = sel?.toString().trim();
-    
-    if (text && text.length > 0 && sel && sel.rangeCount > 0) {
+    let timer: ReturnType<typeof setTimeout>;
+    const readSelection = () => {
+      const sel = window.getSelection();
+      const text = sel?.toString().trim();
+      if (!sel || sel.isCollapsed || !text || sel.rangeCount === 0) return setSelection(null);
       const range = sel.getRangeAt(0);
+      const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+      const article = start?.closest<HTMLElement>('[data-item-index]');
+      if (!article || !contentRef.current?.contains(article)) return setSelection(null);
+      const item = report.items[Number(article.dataset.itemIndex)];
+      if (!item) return setSelection(null);
       const rect = range.getBoundingClientRect();
-      
-      setSelection({
-        text,
-        x: rect.left + (rect.width / 2),
-        y: rect.top + window.scrollY - 40, // Position above the selection
-        item
-      });
-    } else {
-      setSelection(null);
-    }
-  };
+      setSelection({ text, item, x: rect.left + rect.width / 2, y: rect.top + window.scrollY - 12 });
+    };
+    const onChange = () => {
+      clearTimeout(timer);
+      // Kurz warten, bis die Auswahl fertig gezogen ist und ein Klick auf „Markieren“ durch ist.
+      timer = setTimeout(readSelection, 250);
+    };
+    document.addEventListener('selectionchange', onChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('selectionchange', onChange);
+    };
+  }, [report]);
 
-  const saveHighlight = () => {
-    if (selection && selection.item && onSaveHighlight) {
-      onSaveHighlight({
-        id: crypto.randomUUID(),
-        text: selection.text,
-        expertName: selection.item.expertName,
-        sourceUrl: selection.item.sourceUrl,
-        sourceName: selection.item.sourceName,
-        sourceDate: selection.item.date,
-        highlightDate: new Date().toISOString()
-      });
-      alert("Markierung gespeichert!");
-      setSelection(null);
-      window.getSelection()?.removeAllRanges();
-    }
+  const saveText = (item: ReportItem, text: string) => onSaveHighlight?.({
+    id: crypto.randomUUID(),
+    text,
+    expertName: item.expertName,
+    sourceUrl: item.sourceUrl,
+    sourceName: item.sourceName,
+    sourceDate: item.date,
+    highlightDate: new Date().toISOString(),
+  });
+
+  const saveSelection = () => {
+    if (!selection) return;
+    saveText(selection.item, selection.text);
+    setSelection(null);
+    window.getSelection()?.removeAllRanges();
   };
 
   useEffect(() => {
@@ -142,14 +161,15 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
     };
   }, [audioUrl]);
 
-  const copyToClipboard = () => {
-    if (contentRef.current) {
-      const html = contentRef.current.innerHTML;
-      const blob = new Blob([html], { type: 'text/html' });
-      const item = new ClipboardItem({ 'text/html': blob });
-      navigator.clipboard.write([item]).then(() => {
-        alert("Newsletter HTML kopiert!");
-      });
+  const copyToClipboard = async () => {
+    if (!contentRef.current) return;
+    const copy = contentRef.current.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('[data-html2canvas-ignore]').forEach(el => el.remove());
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([copy.innerHTML], { type: 'text/html' }) })]);
+      notify({ text: 'Bericht kopiert. Du kannst ihn jetzt in eine Mail oder ein Dokument einfügen.' });
+    } catch {
+      notify({ tone: 'error', text: 'Der Browser hat das Kopieren nicht erlaubt. Speichere den Bericht stattdessen als PDF.' });
     }
   };
 
@@ -175,7 +195,12 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
         }, 100);
     } catch (e) {
         console.error(e);
-        alert("Fehler bei der Audio-Generierung. Möglicherweise ist der Text zu lang für eine einzelne Anfrage.");
+        if (!(e instanceof MissingApiKeyError)) notify({
+          tone: 'error',
+          text: isQuotaError(e)
+            ? 'Das Google-Kontingent für das Vorlesen ist erschöpft. Versuche es später noch einmal.'
+            : 'Das Vorlesen hat nicht geklappt. Bei langen Berichten kann der Text zu umfangreich sein.',
+        });
     } finally {
         setIsGeneratingAudio(false);
     }
@@ -239,7 +264,8 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
     setIsExporting(true);
     try {
       const element = contentRef.current;
-      const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' });
+      const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff',
+        onclone: preparePdfPage });
       // JPEG statt PNG: gleiche Lesbarkeit, aber ein Bruchteil der Dateigröße (per Mail versendbar).
       const imgData = canvas.toDataURL('image/jpeg', 0.85);
       const pdfWidth = 210;
@@ -262,61 +288,63 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
       }
 
       const dateStr = new Date(report.createdAt).toISOString().split('T')[0];
-      doc.save(`AI-Scout-Report_${dateStr}.pdf`);
+      doc.save(`AI-Scout-Bericht_${dateStr}.pdf`);
     } catch (error) {
       console.error("PDF Export failed:", error);
-      alert("Der PDF Export ist fehlgeschlagen.");
+      notify({ tone: 'error', text: 'Das PDF konnte nicht erstellt werden. Versuche es noch einmal oder nutze die Druckfunktion des Browsers.' });
     } finally {
       setIsExporting(false);
     }
   };
 
-  // Neuere Berichte zeigen aufgeklappt nur „Das Wichtigste"; der Rest ist eingeklappt.
+  // Neuere Berichte zeigen aufgeklappt nur „Das Wichtigste“; der Rest ist eingeklappt.
   // Ältere Berichte ohne Auswahl zeigen wie bisher alles.
   const hasSelection = report.items.some(i => i.highlight);
   const topItems = hasSelection ? report.items.filter(i => i.highlight) : report.items;
   const moreItems = hasSelection ? report.items.filter(i => !i.highlight && i.verification !== 'unbelegt') : [];
   const unprovenItems = hasSelection ? report.items.filter(i => !i.highlight && i.verification === 'unbelegt') : [];
 
+  const isMarked = (item: ReportItem) =>
+    highlights.some(h => h.text === item.headline && h.sourceUrl === item.sourceUrl);
+
   const renderItem = (item: ReportItem, idx: number) => (
                   <article 
                     key={`${item.sourceUrl}-${idx}`} 
-                    className="relative group border-t-2 border-zinc-900 pt-10 mt-10 first:border-t-0 first:pt-0 first:mt-0"
-                    onMouseUp={(e) => handleArticleMouseUp(e, item)}
+                    className="border-t border-zinc-300 pt-8 mt-8 first:border-t-0 first:pt-0 first:mt-0"
+                    data-item-index={report.items.indexOf(item)}
                   >
-                    <div className="flex flex-col md:flex-row gap-8">
-                      {/* Meta sidebar */}
-                      <div className="md:w-1/4 flex-shrink-0">
-                        <div className="text-xs font-bold text-zinc-900 uppercase tracking-widest mb-3 border-b-2 border-zinc-900 pb-2 inline-block">
-                          {item.expertName}
-                        </div>
-                        <div className="text-zinc-500 text-[10px] font-bold uppercase tracking-widest mb-4 flex flex-col gap-2">
+                    <div className="flex flex-col md:flex-row gap-x-8 gap-y-4">
+                      {/* Person und Quelle */}
+                      <div className="md:w-44 shrink-0 flex md:flex-col gap-4 md:gap-3 text-sm">
+                        <Portrait name={item.expertName} imageUrl={findExpert(experts, item.expertName)?.imageUrl} className="w-16 md:w-28" />
+                        <div className="min-w-0 flex flex-col items-start gap-1 text-zinc-600">
+                          <span className="font-bold text-base text-zinc-900">{item.expertName}</span>
                           <span>{formatItemDate(item.date)}</span>
-                          {attributionLabel(item.attribution) && <span className="text-zinc-400">{attributionLabel(item.attribution)}</span>}
-                          <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-900 flex items-center gap-1.5 transition-colors">
+                          {attributionLabel(item.attribution) && <span>{attributionLabel(item.attribution)}</span>}
+                          <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-accent">
                             {getSourceIcon(item.sourceType)}
                             {item.sourceName || "Quelle"}
                           </a>
-                          <div className="mt-2 flex flex-col items-start gap-1.5">
+                          <span className="mt-1.5 flex flex-wrap md:flex-col items-start gap-1.5">
                             <VerificationBadge level={item.verification} />
                             <ValidationBadge status={item.linkStatus} />
-                          </div>
+                          </span>
                         </div>
                       </div>
                       
                       {/* Content */}
-                      <div className="md:w-3/4">
-                        <h3 className="text-3xl md:text-4xl font-black text-zinc-900 mb-4 editorial-headline leading-tight tracking-tight">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-2xl md:text-3xl font-bold text-balance text-zinc-900 mb-3 editorial-headline leading-tight">
                           <a href={item.sourceUrl || '#'} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-600 transition-colors">
                             {item.headline}
                           </a>
                         </h3>
-                        <div className="editorial-text text-xl leading-relaxed text-zinc-800">
+                        <div className="editorial-text text-lg leading-relaxed text-zinc-800 max-w-[65ch]">
                           <p>{item.summary}</p>
                         </div>
                         {item.groundedSources && item.groundedSources.length > 0 && (
                           <div className="mt-4 text-xs text-zinc-500">
-                            <span className="font-bold uppercase tracking-widest text-[10px] text-zinc-700">Treffer der Websuche: </span>
+                            <span className="font-bold text-xs text-zinc-700">Treffer der Websuche: </span>
                             {item.groundedSources.map((source, sourceIdx) => (
                               <React.Fragment key={source.uri}>
                                 {sourceIdx > 0 && ', '}
@@ -325,13 +353,25 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
                             ))}
                           </div>
                         )}
+                        {onSaveHighlight && (
+                          <button
+                            data-html2canvas-ignore
+                            onClick={() => saveText(item, item.headline)}
+                            disabled={isMarked(item)}
+                            aria-label={`${isMarked(item) ? 'Bereits markiert' : 'Markieren'}: ${item.headline}`}
+                            className="mt-4 inline-flex items-center gap-2 border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 hover:border-zinc-900 hover:text-zinc-900 disabled:border-transparent disabled:pl-0 disabled:text-emerald-700"
+                          >
+                            {isMarked(item) ? <BookmarkCheck className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}
+                            {isMarked(item) ? 'Markiert' : 'Markieren'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
   );
 
   return (
-    <div className="bg-white border border-zinc-200 overflow-hidden">
+    <div className="bg-paper border border-zinc-200 overflow-hidden">
       {/* Hidden Audio Element */}
       {audioUrl && (
         <audio
@@ -343,60 +383,59 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
         />
       )}
 
-      {/* Highlight Button Overlay */}
-      {selection && (
-        <div 
-          className="absolute z-50 animate-in fade-in zoom-in duration-200"
-          style={{ 
-            left: `${selection.x}px`, 
-            top: `${selection.y}px`,
-            transform: 'translate(-50%, -100%)'
-          }}
+      {/* Knopf zur Textauswahl: am Computer an der Auswahl, am Handy unten (dort liegt sonst das Systemmenü) */}
+      {selection && onSaveHighlight && createPortal(
+        <div
+          className="selection-action absolute z-[70] -translate-x-1/2 -translate-y-full"
+          style={{ left: selection.x, top: selection.y }}
         >
-          <button 
-            onClick={saveHighlight}
-            className="flex items-center gap-2 bg-zinc-900 text-white px-3 py-2 rounded-none shadow-xl hover:bg-zinc-800 transition-colors text-sm font-bold border border-zinc-700"
+          <button
+            onPointerDown={e => e.preventDefault()}
+            onMouseDown={e => e.preventDefault()}
+            onClick={saveSelection}
+            className="flex items-center gap-2 bg-accent text-white px-4 py-3 shadow-xl hover:bg-accent-dark text-sm font-bold whitespace-nowrap"
           >
             <BookmarkPlus className="w-4 h-4" />
-            Markierung speichern
+            Auswahl markieren
           </button>
-          <div className="w-3 h-3 bg-zinc-900 rotate-45 absolute -bottom-1.5 left-1/2 -translate-x-1/2 border-r border-b border-zinc-700"></div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* Toolbar */}
-      <div className="bg-zinc-50 border-b border-zinc-200 p-4 flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-zinc-500 text-sm font-bold uppercase tracking-widest">
+      <div className="bg-zinc-50 border-b border-zinc-200 px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-2 text-zinc-700 text-sm font-bold whitespace-nowrap">
           <Calendar className="w-4 h-4" />
           {new Date(report.createdAt).toLocaleDateString('de-DE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
         </div>
         
-        <div className="flex flex-wrap items-center gap-4 justify-center md:justify-end w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Audio Player Controls */}
-          <div className="flex items-center border border-zinc-300 bg-white p-1.5 gap-2 min-h-[40px]">
+          <div className="flex items-center border border-zinc-300 bg-paper p-1.5 gap-2 min-h-[40px]">
             {!audioUrl ? (
                 // Initial State: Voice Selector + Generate Button
                 isGeneratingAudio ? (
                     <div className="flex items-center justify-center gap-2 px-4 py-1 text-sm font-bold text-zinc-900 w-full">
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Generiere Audio...</span>
+                        <span>Wird vorbereitet …</span>
                     </div>
                 ) : (
                     <>
                         <select 
+                        aria-label="Stimme zum Vorlesen"
                         value={selectedVoice}
                         onChange={(e) => setSelectedVoice(e.target.value)}
                         className="bg-transparent text-xs font-bold text-zinc-600 py-1 pl-1 pr-1 focus:outline-hidden cursor-pointer border-none"
                         >
-                        <option value="Fenrir">Fenrir (Tief)</option>
-                        <option value="Charon">Charon (Tief)</option>
-                        <option value="Puck">Puck (Mittel)</option>
-                        <option value="Kore">Kore (Weiblich)</option>
-                        <option value="Zephyr">Zephyr (Weiblich)</option>
+                        <option value="Fenrir">Tiefe Stimme 1</option>
+                        <option value="Charon">Tiefe Stimme 2</option>
+                        <option value="Puck">Mittlere Stimme</option>
+                        <option value="Kore">Weibliche Stimme 1</option>
+                        <option value="Zephyr">Weibliche Stimme 2</option>
                         </select>
                         <button 
                         onClick={handleInitializeAudio}
-                        className="flex items-center gap-1.5 px-3 py-1 text-sm font-bold text-white bg-zinc-900 hover:bg-zinc-800 transition-colors"
+                        className="flex items-center gap-1.5 px-3 py-1 text-sm font-bold text-white bg-accent hover:bg-accent-dark transition-colors"
                         >
                         <Play className="w-4 h-4 fill-current" />
                         Vorlesen
@@ -407,7 +446,7 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
                 // Player UI State
                 <div className="flex items-center gap-3 px-1">
                     {/* Play/Pause */}
-                    <button onClick={togglePlay} className="p-1.5 bg-zinc-900 text-white hover:bg-zinc-800 transition" title={isPlaying ? "Pause" : "Abspielen"}>
+                    <button onClick={togglePlay} className="p-1.5 bg-accent text-white hover:bg-accent-dark transition" title={isPlaying ? "Pause" : "Abspielen"}>
                         {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
                     </button>
                     
@@ -428,7 +467,7 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
                             disabled={!isFinite(duration) || duration <= 0}
                             className="w-full h-1.5 bg-zinc-200 appearance-none cursor-pointer accent-zinc-900 disabled:opacity-50"
                         />
-                        <div className="flex justify-between text-[10px] text-zinc-500 font-bold uppercase tracking-widest">
+                        <div className="flex justify-between text-xs text-zinc-500 font-bold">
                             <span>{formatTime(currentTime)}</span>
                             <span>{formatTime(duration)}</span>
                         </div>
@@ -463,50 +502,45 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
             )}
           </div>
 
-          <div className="h-6 w-px bg-zinc-300 hidden md:block"></div>
-
-          <div className="flex gap-2">
-            <button 
-                onClick={handleExportPDF} 
-                disabled={isExporting}
-                className="p-2 text-zinc-600 bg-white border border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 transition-colors disabled:opacity-50"
-                title="Als PDF speichern"
-            >
-                {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+          <div className="flex flex-wrap gap-2">
+            <button onClick={handleExportPDF} disabled={isExporting} className={toolBtn}>
+              {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} PDF
             </button>
-            <button onClick={copyToClipboard} className="p-2 text-zinc-600 bg-white border border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 transition-colors" title="HTML Kopieren">
-                <Copy className="w-4 h-4" />
+            <button onClick={copyToClipboard} className={toolBtn}>
+              <Copy className="w-4 h-4" /> Kopieren
             </button>
-            <button onClick={handleMailTo} className="p-2 text-zinc-600 bg-white border border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 transition-colors" title="Per E-Mail teilen">
-                <Share2 className="w-4 h-4" />
+            <button onClick={handleMailTo} className={toolBtn}>
+              <Share2 className="w-4 h-4" /> E-Mail
             </button>
           </div>
         </div>
       </div>
 
       {/* Content */}
-      <div ref={contentRef} className="bg-white">
+      <div ref={contentRef} className="bg-paper">
         {/* Hero Section */}
-        <div className="max-w-4xl mx-auto px-4 pt-16 pb-12 text-center border-b-2 border-zinc-900 mb-12">
-            <span className="inline-block text-zinc-500 text-xs font-bold uppercase tracking-widest mb-6">Künstliche Intelligenz</span>
-            <h1 className="text-5xl md:text-7xl font-black text-zinc-900 editorial-headline tracking-tight leading-none mb-8 uppercase">
+        <div className="px-4 sm:px-8 pt-10 pb-10">
+            <h1 className="editorial-headline font-bold text-4xl sm:text-5xl md:text-6xl text-zinc-900 leading-[1.05] text-balance hyphens-auto break-words">
               {report.title}
             </h1>
-            <p className="editorial-text text-xl md:text-2xl leading-relaxed text-zinc-700 max-w-3xl mx-auto italic">
+            <p className="editorial-text text-lg md:text-xl leading-relaxed text-zinc-700 mt-6 max-w-[65ch]">
               {report.intro}
             </p>
         </div>
 
         <QualitySummary quality={report.quality} />
 
-        <div className="max-w-4xl mx-auto px-4 pb-16">
+        <div className="px-4 sm:px-8 pb-12">
           <div className="space-y-16">
             {/* Main News Items */}
             <section>
               {hasSelection && (
-                <h2 className="text-xs font-bold uppercase tracking-widest text-zinc-500 mb-10">Das Wichtigste · {topItems.length} von {report.items.length} Einträgen</h2>
+                <div className="border-b border-zinc-300 pb-3 mb-8">
+                  <h2 className="editorial-headline font-bold text-3xl">Das Wichtigste</h2>
+                  <p className="text-sm text-zinc-600 mt-1">{topItems.length} von {report.items.length} Meldungen</p>
+                </div>
               )}
-              <div className="space-y-12">
+              <div>
                 {topItems.map(renderItem)}
               </div>
 
@@ -514,13 +548,13 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
                 <div className="mt-16">
                   <button
                     onClick={() => setShowMore(v => !v)}
-                    className="w-full flex items-center justify-between gap-4 border-2 border-zinc-900 px-5 py-4 text-left hover:bg-zinc-50 transition-colors"
+                    className="w-full flex items-center justify-between gap-4 border border-zinc-500 px-5 py-4 text-left hover:bg-zinc-50 transition-colors"
                     aria-expanded={showMore}
                   >
-                    <span className="text-xs font-bold uppercase tracking-widest text-zinc-900">Weitere Einträge ({moreItems.length})</span>
+                    <span className="text-xs font-bold text-zinc-900">Weitere Meldungen ({moreItems.length})</span>
                     <span className="text-xs text-zinc-500">{showMore ? 'Einklappen' : 'Anzeigen'}</span>
                   </button>
-                  {showMore && <div className="space-y-12 mt-12">{moreItems.map(renderItem)}</div>}
+                  {showMore && <div className="mt-8">{moreItems.map(renderItem)}</div>}
                 </div>
               )}
 
@@ -531,10 +565,10 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
                     className="w-full flex items-center justify-between gap-4 border border-red-200 bg-red-50 px-5 py-4 text-left hover:bg-red-100 transition-colors"
                     aria-expanded={showUnproven}
                   >
-                    <span className="text-xs font-bold uppercase tracking-widest text-red-700">Unbelegt – nicht ungeprüft verwenden ({unprovenItems.length})</span>
+                    <span className="text-xs font-bold text-red-700">Unbelegt – nicht ungeprüft verwenden ({unprovenItems.length})</span>
                     <span className="text-xs text-red-700">{showUnproven ? 'Einklappen' : 'Anzeigen'}</span>
                   </button>
-                  {showUnproven && <div className="space-y-12 mt-12">{unprovenItems.map(renderItem)}</div>}
+                  {showUnproven && <div className="mt-8">{unprovenItems.map(renderItem)}</div>}
                 </div>
               )}
               <div>
@@ -543,17 +577,17 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
 
             {/* Strategic Action Steps */}
             {report.actionSteps.length > 0 && (
-              <section className="bg-zinc-50 p-8 md:p-12 border-2 border-zinc-900 mt-16">
-                <h2 className="text-3xl md:text-4xl editorial-headline font-black text-zinc-900 mb-8 pb-4 border-b-2 border-zinc-900 uppercase tracking-tight">
+              <section className="bg-zinc-100 p-5 sm:p-8 mt-14">
+                <h2 className="text-3xl editorial-headline font-bold text-zinc-900 mb-6">
                   Impulse für Schulleitung & IT
                 </h2>
-                <ul className="space-y-8">
+                <ul className="space-y-5">
                   {report.actionSteps.map((step, idx) => (
-                    <li key={idx} className="flex items-start gap-6">
-                      <span className="flex-shrink-0 w-10 h-10 bg-zinc-900 text-white flex items-center justify-center font-bold text-lg rounded-full">
+                    <li key={idx} className="flex items-start gap-4">
+                      <span className="flex-shrink-0 w-8 h-8 bg-accent text-white flex items-center justify-center font-bold text-sm rounded-full">
                         {idx + 1}
                       </span>
-                      <span className="editorial-text text-xl text-zinc-800 leading-relaxed pt-1">{step}</span>
+                      <span className="editorial-text text-lg text-zinc-800 leading-relaxed">{step}</span>
                     </li>
                   ))}
                 </ul>
@@ -563,11 +597,11 @@ export const Newsletter: React.FC<NewsletterProps> = ({ report, onSaveHighlight 
         </div>
         
         <div className="mt-12 pt-8 border-t border-zinc-200 flex flex-col items-center gap-2 pb-8">
-           <div className="text-zinc-500 text-xs uppercase tracking-widest font-bold">
-            AI Scout Agent • Recherche für Bildung & Führung
+           <div className="text-zinc-500 text-xs font-bold">
+            AI Scout, Recherche für Bildung und Führung
           </div>
-          <div className="text-zinc-400 text-[10px] text-center max-w-lg">
-            Jeder Eintrag wird mit den Treffern der Websuche abgeglichen. „Belegt" heißt: Die Suche stützt den Eintrag. Es ersetzt nicht den eigenen Blick in die Quelle, bevor etwas weitergegeben wird.
+          <div className="text-zinc-500 text-xs text-center max-w-lg">
+            Jeder Eintrag wird mit den Treffern der Websuche abgeglichen. „Belegt“ heißt: Die Suche stützt den Eintrag. Es ersetzt nicht den eigenen Blick in die Quelle, bevor etwas weitergegeben wird.
           </div>
         </div>
       </div>

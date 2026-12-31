@@ -67,11 +67,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, state }) => {
 
       {/* Sidebar */}
       <div 
-        className={`fixed top-0 left-0 h-full w-full sm:w-96 bg-white border-r-2 border-zinc-900 z-[210] transform transition-transform duration-300 ease-in-out overflow-y-auto ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        inert={!isOpen}
+        className={`fixed top-0 left-0 h-full w-full sm:w-96 bg-paper border-r-2 border-zinc-900 z-[210] transform transition-transform duration-300 ease-in-out overflow-y-auto ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="p-6 border-b-2 border-zinc-900 flex justify-between items-center sticky top-0 bg-white z-10">
-          <h2 className="text-2xl font-black editorial-headline uppercase tracking-tight text-zinc-900">Übersicht</h2>
-          <button onClick={onClose} className="p-2 text-zinc-400 hover:text-zinc-900 transition-colors bg-zinc-50 hover:bg-zinc-100 border border-zinc-200">
+        <div className="p-6 border-b border-zinc-300 flex justify-between items-center sticky top-0 bg-paper z-10">
+          <h2 className="text-2xl font-bold editorial-headline text-zinc-900">Übersicht</h2>
+          <button onClick={onClose} aria-label="Übersicht schließen" className="p-2 text-zinc-500 hover:text-zinc-900 transition-colors bg-zinc-50 hover:bg-zinc-100 border border-zinc-200">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -79,9 +80,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, state }) => {
         <div className="p-6 space-y-10">
           {/* Top Sources */}
           <section>
-            <div className="flex items-center gap-2 mb-4 border-b-2 border-zinc-900 pb-2">
+            <div className="flex items-center gap-2 mb-4 border-b border-zinc-300 pb-2">
               <TrendingUp className="w-5 h-5 text-zinc-900" />
-              <h3 className="text-sm font-bold uppercase tracking-widest text-zinc-900">Top Quellen</h3>
+              <h3 className="text-sm font-bold text-zinc-900">Top Quellen</h3>
             </div>
             
             {topSources.length > 0 ? (
@@ -89,41 +90,41 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, state }) => {
                 {topSources.map(([source, count], index) => (
                   <li key={source} className="flex items-center justify-between p-3 bg-zinc-50 border border-zinc-200">
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-black text-zinc-400 w-4">{index + 1}.</span>
+                      <span className="text-xs font-bold text-zinc-500 w-4">{index + 1}.</span>
                       <span className="font-bold text-sm text-zinc-900 truncate max-w-[180px]">{source}</span>
                     </div>
-                    <span className="text-[10px] font-bold uppercase tracking-widest bg-zinc-200 text-zinc-700 px-2 py-1">
+                    <span className="text-xs font-bold bg-zinc-200 text-zinc-700 px-2 py-1">
                       {count} Zitate
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-zinc-500 italic editorial-text">Noch keine Quellen erfasst. Starte einen Research.</p>
+              <p className="text-sm text-zinc-500 italic editorial-text">Noch keine Quellen erfasst. Erstelle zuerst einen Bericht.</p>
             )}
           </section>
 
           {/* AI Timeline */}
           <section>
-            <div className="flex items-center justify-between mb-4 border-b-2 border-zinc-900 pb-2">
+            <div className="flex items-center justify-between mb-4 border-b border-zinc-300 pb-2">
               <div className="flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-zinc-900" />
-                <h3 className="text-sm font-bold uppercase tracking-widest text-zinc-900">KI-Meilensteine</h3>
+                <h3 className="text-sm font-bold text-zinc-900">KI-Meilensteine</h3>
               </div>
-              <span className="text-[9px] uppercase tracking-widest text-zinc-400">Seit 2022</span>
+              <span className="text-xs text-zinc-500">Seit 2022</span>
             </div>
             
             <div className="relative border-l-2 border-zinc-200 ml-2 space-y-6 pb-4">
               {AI_MILESTONES.map((milestone, index) => (
                 <div key={index} className="relative pl-6">
                   <div className="absolute -left-[5px] top-1.5 w-2 h-2 bg-zinc-900 rounded-full" />
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1">{milestone.date}</div>
+                  <div className="text-xs font-bold text-zinc-500 mb-1">{milestone.date}</div>
                   <div className="font-bold text-sm text-zinc-900 mb-1">{milestone.title}</div>
                   <div className="text-xs text-zinc-600 editorial-text">{milestone.desc}</div>
                 </div>
               ))}
             </div>
-            <div className="mt-4 text-[10px] text-zinc-400 text-center uppercase tracking-widest">
+            <div className="mt-4 text-xs text-zinc-500 text-center">
               Zuletzt aktualisiert: März 2026
             </div>
           </section>

@@ -2,6 +2,26 @@
 @plugin "@tailwindcss/typography";
 
 @theme {
+  /* Papier, Tinte, ein Grün – abgeleitet von der Prognose-Landkarte. */
+  --color-paper: #FDFCF6;
+  --color-ink: #1B1A17;
+  --color-accent: #2F6B4F;
+  --color-accent-dark: #21503A;
+  /* Grautöne leicht warm, damit sie zum Papier passen. */
+  --color-zinc-50: #F8F6EE;
+  --color-zinc-100: #F2EFE4;
+  --color-zinc-200: #E4E0D2;
+  --color-zinc-300: #CFCABA;
+  --color-zinc-400: #9C9787;
+  --color-zinc-500: #6D6959;
+  --color-zinc-600: #565347;
+  --color-zinc-700: #45423A;
+  --color-zinc-800: #2C2A26;
+  --color-zinc-900: #1B1A17;
+  /* Kleinste Schrift der App: 13 px */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Merriweather", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-display: "Playfair Display", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
@@ -20,13 +40,14 @@
 
 @layer base {
   body {
-    @apply bg-white text-zinc-900 antialiased selection:bg-zinc-200 selection:text-zinc-900;
+    @apply bg-paper text-zinc-900 antialiased selection:bg-accent selection:text-white;
+    font-variant-numeric: lining-nums;
     font-family: var(--font-sans);
   }
   
   /* Überschriften erben ihre Farbe (z. B. weiß auf dunklen Schaltflächen). */
   h1, h2, h3, h4, h5, h6 {
-    @apply tracking-tight;
+    letter-spacing: -0.01em;
   }
   
   code, pre {
@@ -41,6 +62,36 @@
   
   .editorial-headline {
     font-family: var(--font-display);
+  }
+}
+
+/* Handy: Markieren-Knopf fest über der Navigation statt unter dem Auswahlmenü des Systems */
+@media (pointer: coarse) {
+  .selection-action {
+    position: fixed;
+    top: auto !important;
+    left: 50% !important;
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+    translate: -50% 0;
+  }
+}
+
+/* Fortschritt ohne messbaren Stand */
+.progress-unknown {
+  animation: progress-unknown 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes progress-unknown {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-unknown { animation: none; width: 100%; opacity: 0.6; }
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 }
 

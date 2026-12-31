@@ -6,6 +6,7 @@ import { askAssistant, AssistantResponse, ChatMessage } from '../services/gemini
 import Markdown from 'react-markdown';
 import { Newsletter } from './Newsletter';
 import { RelativeTimeBadge } from './RelativeTimeBadge';
+import { Portrait, findExpert } from './Portrait';
 
 interface KnowledgeBaseProps {
   reports: Report[];
@@ -157,7 +158,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
     } catch (err) {
         setChatHistory([...newHistory, { 
           role: 'model' as const, 
-          parts: [{ text: "Entschuldigung, ich konnte die Anfrage momentan nicht verarbeiten." }],
+          parts: [{ text: "Das hat gerade nicht geklappt. Versuche es gleich noch einmal oder prüfe deinen Google-Schlüssel in den Einstellungen." }],
           sources: []
         }]);
     } finally {
@@ -167,31 +168,31 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
-      <div className="border-b-2 border-zinc-900 pb-6 mb-8">
-        <h2 className="text-4xl md:text-5xl editorial-headline font-black text-zinc-900 uppercase tracking-tight">
-          Wissensdatenbank
+      <div className="border-b border-zinc-300 pb-6 mb-8">
+        <h2 className="text-4xl md:text-5xl editorial-headline font-bold text-zinc-900">
+          Archiv
         </h2>
-        <p className="editorial-text text-zinc-600 mt-4 text-xl italic">
-          Durchsuche {allItems.length} Einträge, {allStrategies.length} Strategie-Impulse und {highlights.length} Markierungen aus deiner Historie.
+        <p className="editorial-text text-zinc-600 mt-4 text-xl">
+          {allItems.length} Meldungen, {allStrategies.length} Impulse und {highlights.length} {highlights.length === 1 ? 'Markierung' : 'Markierungen'} aus deinen bisherigen Berichten.
         </p>
       </div>
       
       {/* AI Assistant Section */}
-      <div className="bg-zinc-50 rounded-none p-6 md:p-10 border-2 border-zinc-900 relative overflow-hidden mb-12">
+      <div className="bg-zinc-50 rounded-none p-5 md:p-10 border border-zinc-300 relative overflow-hidden mb-12">
         <div className="flex items-start gap-6 relative z-10">
-            <div className="bg-zinc-900 p-3 rounded-full text-white shadow-xs flex-shrink-0 mt-1">
+            <div className="hidden sm:block bg-accent p-3 rounded-full text-white shadow-xs flex-shrink-0 mt-1">
                 <Sparkles className="w-6 h-6" />
             </div>
-            <div className="flex-1">
-                <h3 className="text-2xl editorial-headline font-black mb-3 text-zinc-900 uppercase tracking-tight">Frag deinen AI Scout</h3>
-                <p className="editorial-text text-zinc-700 text-lg mb-8 max-w-3xl italic">
-                    Stelle komplexe Fragen zu deinen gespeicherten Reports. Der Assistent nutzt Deep Thinking, um tiefgründige Zusammenhänge in deinem Archiv zu analysieren.
+            <div className="flex-1 min-w-0">
+                <h3 className="text-2xl editorial-headline font-bold mb-3 text-zinc-900">Frag deinen AI Scout</h3>
+                <p className="editorial-text text-zinc-700 text-lg mb-8 max-w-3xl">
+                    Stelle Fragen zu deinen gespeicherten Berichten. Die Antwort stützt sich auf die letzten zehn.
                 </p>
                 
                 <div className="space-y-6 mb-8">
                     {chatHistory.map((msg, idx) => (
                         <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                            <div className={`max-w-[85%] p-6 ${msg.role === 'user' ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200'} animate-in fade-in slide-in-from-bottom-2`}>
+                            <div className={`max-w-[85%] p-6 ${msg.role === 'user' ? 'bg-accent text-white' : 'bg-paper border border-zinc-200'} animate-in fade-in slide-in-from-bottom-2`}>
                                 <div className={`editorial-text text-base leading-relaxed ${msg.role === 'user' ? 'text-white' : 'text-zinc-800 prose prose-zinc max-w-none'}`}>
                                     {msg.role === 'user' ? (
                                         msg.parts[0].text
@@ -201,7 +202,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                                 </div>
                                 {msg.role === 'model' && msg.sources && msg.sources.length > 0 && (
                                   <div className="mt-6 pt-4 border-t border-zinc-200">
-                                    <p className="text-xs font-bold text-zinc-500 mb-3 uppercase tracking-widest flex items-center gap-2">
+                                    <p className="text-xs font-bold text-zinc-500 mb-3 flex items-center gap-2">
                                       <ExternalLink className="w-3 h-3" />
                                       Quellen
                                     </p>
@@ -232,13 +233,15 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                         type="text" 
                         value={chatQuery}
                         onChange={(e) => setChatQuery(e.target.value)}
-                        placeholder="z.B. Was sind die Risiken von LLMs laut den letzten Reports?" 
-                        className="w-full pl-6 pr-16 py-5 rounded-none bg-white border-2 border-zinc-900 placeholder-zinc-500 text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900 focus:border-zinc-900 transition-all font-sans text-lg"
+                        aria-label="Frage an AI Scout"
+                        placeholder="Welche Risiken wurden zuletzt genannt?" 
+                        className="w-full pl-6 pr-16 py-5 rounded-none bg-paper border border-zinc-300 placeholder-zinc-500 text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-accent focus:border-accent transition-all font-sans text-lg"
                     />
                     <button 
                         type="submit" 
+                        aria-label="Frage senden"
                         disabled={isChatting}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 p-3 bg-zinc-900 text-white rounded-none hover:bg-zinc-800 transition-all disabled:opacity-50"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-3 bg-accent text-white rounded-none hover:bg-accent-dark transition-all disabled:opacity-50"
                     >
                         {isChatting ? <div className="w-6 h-6 border-2 border-zinc-400 border-t-white rounded-full animate-spin"></div> : <Send className="w-6 h-6" />}
                     </button>
@@ -248,47 +251,50 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="bg-white py-6 border-y-2 border-zinc-900 flex flex-col gap-6 sticky top-20 z-40 mb-12">
+      <div className="bg-paper py-6 border-y border-zinc-300 flex flex-col gap-6 mb-12">
         
         {/* Row 1: Search */}
         <div className="relative w-full group">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-6 h-6 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-6 h-6 text-zinc-500 group-focus-within:text-accent transition-colors" />
           <input 
             type="text" 
-            placeholder="Filtere die Liste nach Themen..." 
-            className="w-full pl-14 pr-4 py-4 bg-zinc-50 border border-zinc-300 rounded-none focus:outline-hidden focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 text-zinc-900 placeholder-zinc-500 transition-all font-sans text-lg"
+            placeholder="Im Archiv suchen"
+            aria-label="Im Archiv suchen" 
+            className="w-full pl-14 pr-4 py-4 bg-zinc-50 border border-zinc-300 rounded-none focus:outline-hidden focus:ring-1 focus:ring-accent focus:border-accent text-zinc-900 placeholder-zinc-500 transition-all font-sans text-lg"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
 
         {/* Row 2: Filters & Toggles */}
-        <div className="flex flex-col xl:flex-row gap-5 justify-between">
-           <div className="flex flex-col sm:flex-row gap-4 flex-wrap">
+        <div className="flex flex-col gap-5">
+           <div className="grid sm:grid-cols-3 gap-3">
               {/* Expert Filter */}
-              <div className="relative min-w-[200px] group">
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
+              <div className="relative min-w-0 group">
+                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500 group-focus-within:text-accent transition-colors" />
                 <select 
-                  className="w-full pl-12 pr-10 py-3 bg-white border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 text-zinc-900 font-bold uppercase tracking-widest text-xs transition-all"
+                  className="w-full pl-12 pr-10 py-3 bg-paper border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-accent focus:border-accent text-zinc-900 text-sm transition-all"
+                  aria-label="Nach Person filtern"
                   value={selectedExpertId}
                   onChange={(e) => {
                       setSelectedExpertId(e.target.value);
                       if (e.target.value !== 'all') setViewMode('insights');
                   }}
                 >
-                  <option value="all">Alle Experten</option>
+                  <option value="all">Alle Personen</option>
                   {experts.map(exp => (
                     <option key={exp.id} value={exp.id}>{exp.name}</option>
                   ))}
                 </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500 pointer-events-none" />
               </div>
 
               {/* Tag Filter */}
-              <div className="relative min-w-[200px] group">
-                <Tag className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
+              <div className="relative min-w-0 group">
+                <Tag className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500 group-focus-within:text-accent transition-colors" />
                 <select 
-                  className="w-full pl-12 pr-10 py-3 bg-white border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 text-zinc-900 font-bold uppercase tracking-widest text-xs transition-all disabled:opacity-50"
+                  className="w-full pl-12 pr-10 py-3 bg-paper border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-accent focus:border-accent text-zinc-900 text-sm transition-all disabled:opacity-50"
+                  aria-label="Nach Thema filtern"
                   value={selectedTag}
                   onChange={(e) => {
                       setSelectedTag(e.target.value);
@@ -296,19 +302,20 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                   }}
                   disabled={allTags.length === 0}
                 >
-                  <option value="all">Alle Themen / Tags</option>
+                  <option value="all">Alle Themen</option>
                   {allTags.map(tag => (
                     <option key={tag} value={tag}>{tag}</option>
                   ))}
                 </select>
-                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 pointer-events-none" />
+                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500 pointer-events-none" />
               </div>
 
               {/* Time Range Filter */}
-              <div className="relative min-w-[200px] group">
-                <Clock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
+              <div className="relative min-w-0 group">
+                <Clock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500 group-focus-within:text-accent transition-colors" />
                 <select 
-                  className="w-full pl-12 pr-10 py-3 bg-white border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 text-zinc-900 font-bold uppercase tracking-widest text-xs transition-all"
+                  className="w-full pl-12 pr-10 py-3 bg-paper border border-zinc-300 rounded-none appearance-none focus:outline-hidden focus:ring-1 focus:ring-accent focus:border-accent text-zinc-900 text-sm transition-all"
+                  aria-label="Nach Zeitraum filtern"
                   value={timeRange}
                   onChange={(e) => setTimeRange(e.target.value)}
                 >
@@ -318,39 +325,39 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                   <option value="180d">Letzte 6 Monate</option>
                   <option value="365d">Letztes Jahr</option>
                 </select>
-                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 pointer-events-none" />
+                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500 pointer-events-none" />
               </div>
            </div>
 
            {/* View Toggle */}
-           <div className="flex bg-zinc-100 p-1 rounded-none border border-zinc-300 self-start xl:self-auto flex-wrap">
+           <div className="grid grid-cols-2 sm:grid-cols-4 bg-zinc-100 p-1 border border-zinc-300">
              <button 
                onClick={() => { setViewMode('insights'); setSelectedReportId(null); }}
-               className={`px-6 py-2 rounded-none text-xs font-bold uppercase tracking-widest transition-all ${viewMode === 'insights' ? 'bg-zinc-900 text-white shadow-xs border border-zinc-900' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50'}`}
+               className={`px-3 py-2.5 text-sm font-bold flex items-center justify-center gap-2 ${viewMode === 'insights' ? 'bg-accent text-white shadow-xs border border-accent' : 'text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50'}`}
              >
-               News
+               Meldungen
              </button>
              <button 
                onClick={() => { setViewMode('strategy'); setSelectedReportId(null); }}
-               className={`px-6 py-2 rounded-none text-xs font-bold uppercase tracking-widest transition-all ${viewMode === 'strategy' ? 'bg-zinc-900 text-white shadow-xs border border-zinc-900' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50'}`}
+               className={`px-3 py-2.5 text-sm font-bold flex items-center justify-center gap-2 ${viewMode === 'strategy' ? 'bg-accent text-white shadow-xs border border-accent' : 'text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50'}`}
              >
-               Strategie
+               Impulse
              </button>
              <button 
                onClick={() => { setViewMode('highlights'); setSelectedReportId(null); }}
-               className={`px-6 py-2 rounded-none text-xs font-bold uppercase tracking-widest transition-all flex items-center gap-2 ${viewMode === 'highlights' ? 'bg-zinc-900 text-white shadow-xs border border-zinc-900' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50'}`}
+               className={`px-3 py-2.5 text-sm font-bold flex items-center justify-center gap-2 ${viewMode === 'highlights' ? 'bg-accent text-white shadow-xs border border-accent' : 'text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50'}`}
              >
                <Bookmark className="w-4 h-4" />
                Markierungen
                {highlights.length > 0 && (
-                 <span className={`px-1.5 py-0.5 text-[10px] rounded-full ${viewMode === 'highlights' ? 'bg-white text-zinc-900' : 'bg-zinc-200 text-zinc-700'}`}>
+                 <span className={`px-1.5 py-0.5 text-xs rounded-full ${viewMode === 'highlights' ? 'bg-paper text-zinc-900' : 'bg-zinc-200 text-zinc-700'}`}>
                    {highlights.length}
                  </span>
                )}
              </button>
              <button 
                onClick={() => { setViewMode('reports'); setSelectedReportId(null); }}
-               className={`px-6 py-2 rounded-none text-xs font-bold uppercase tracking-widest transition-all ${viewMode === 'reports' ? 'bg-zinc-900 text-white shadow-xs border border-zinc-900' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50'}`}
+               className={`px-3 py-2.5 text-sm font-bold flex items-center justify-center gap-2 ${viewMode === 'reports' ? 'bg-accent text-white shadow-xs border border-accent' : 'text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50'}`}
              >
                Berichte
              </button>
@@ -363,74 +370,52 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
         {viewMode === 'insights' ? (
            <>
              {filteredItems.length === 0 ? (
-               <div className="text-center py-20 text-zinc-600 bg-white border-y-2 border-zinc-900 editorial-text text-xl italic">Keine Einträge für diese Filterkriterien gefunden.</div>
+               <div className="text-center py-20 text-zinc-600 bg-paper border-y border-zinc-300 editorial-text text-xl">Keine Einträge für diese Filterkriterien gefunden.</div>
              ) : (
                filteredItems.map((item, idx) => (
-                  <div key={idx} className="bg-white p-6 md:p-8 border-t-2 border-zinc-900 hover:bg-zinc-50 transition-all duration-300 group first:border-t-0">
-                    <div className="flex flex-col md:flex-row md:justify-between md:items-start mb-6 gap-4">
-                       <div className="flex flex-wrap items-center gap-3">
-                          <span className="font-bold text-zinc-900 text-xs uppercase tracking-widest border-b-2 border-zinc-900 pb-1">{item.expertName}</span>
-                          <span className="text-zinc-300 hidden md:inline">•</span>
-                          <span className="text-xs font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-1.5">
-                             <Calendar className="w-3.5 h-3.5" />
-                             {formatItemDate(item.date)}
-                          </span>
-                          <RelativeTimeBadge dateStr={item.date} />
-                       </div>
-                       <div className="flex items-center gap-2">
-                         <VerificationBadge level={item.verification} compact />
-                         <StatusIcon status={item.linkStatus} />
-                         <a 
-                           href={item.sourceUrl} 
-                           target="_blank" 
-                           rel="noopener noreferrer"
-                           className={`text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 transition-colors flex items-center gap-1.5 ${item.linkStatus === 'paywall' ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100' : 'bg-zinc-100 text-zinc-700 border border-zinc-200 hover:bg-zinc-200'}`}
-                         >
-                           {item.sourceName || "Quelle"}
-                           <ExternalLink className="w-3 h-3 opacity-70" />
-                         </a>
-                       </div>
-                    </div>
-                    
-                    <h3 className="text-3xl md:text-4xl font-black text-zinc-900 mb-4 editorial-headline leading-tight tracking-tight">
-                      <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-600 transition-colors">
-                        {item.headline}
-                      </a>
-                    </h3>
-                    <div className="editorial-text text-xl text-zinc-800 leading-relaxed mb-6">
-                      <p>{item.summary}</p>
-                    </div>
-
-                    {item.tags && item.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mb-6">
-                         {item.tags.map(tag => (
-                           <button 
-                             key={tag} 
-                             onClick={() => setSelectedTag(tag)}
-                             className={`px-3 py-1 text-[10px] uppercase font-bold tracking-widest transition-colors ${selectedTag === tag ? 'bg-zinc-900 text-white border border-zinc-900' : 'bg-zinc-50 text-zinc-600 border border-zinc-200 hover:bg-zinc-100 hover:text-zinc-900'}`}
-                           >
-                             {tag}
-                           </button>
-                         ))}
+                  <article key={idx} className="flex gap-4 sm:gap-6 border-t border-zinc-300 pt-7 first:border-t-0 first:pt-0">
+                    <Portrait name={item.expertName} imageUrl={findExpert(experts, item.expertName)?.imageUrl} className="w-16 sm:w-24" />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-600">
+                        <span className="font-bold text-zinc-900">{item.expertName}</span>
+                        <span>{formatItemDate(item.date)}</span>
+                        <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-accent">
+                          {item.sourceName || 'Quelle'} <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                        <VerificationBadge level={item.verification} />
+                        <StatusIcon status={item.linkStatus} />
+                      </p>
+                      <h3 className="editorial-headline font-bold text-2xl leading-tight text-balance mt-2">
+                        <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-accent">{item.headline}</a>
+                      </h3>
+                      <p className="editorial-text text-lg leading-relaxed text-zinc-800 mt-2 max-w-[65ch]">{item.summary}</p>
+                      <div className="flex flex-wrap items-center gap-2 mt-4 text-sm text-zinc-600">
+                        {item.tags?.map(tag => (
+                          <button
+                            key={tag}
+                            onClick={() => setSelectedTag(tag)}
+                            aria-pressed={selectedTag === tag}
+                            className={`px-2.5 py-1 border ${selectedTag === tag ? 'bg-accent border-accent text-white' : 'border-zinc-300 text-zinc-700 hover:border-zinc-500'}`}
+                          >
+                            {tag}
+                          </button>
+                        ))}
+                        <span>Aus: {item.reportTitle}</span>
                       </div>
-                    )}
-                    
-                    <div className="text-[10px] text-zinc-400 uppercase tracking-widest pt-4 border-t border-zinc-100 mt-4 flex justify-between items-center font-bold">
-                       <span className="flex items-center gap-1.5"><FileText className="w-3 h-3" /> Gefunden im Report: <span className="text-zinc-900">{item.reportTitle}</span></span>
                     </div>
-                 </div>
+                  </article>
                ))
              )}
            </>
         ) : viewMode === 'strategy' ? (
            <>
               {filteredStrategies.length === 0 ? (
-                <div className="text-center py-20 text-zinc-600 bg-white border-y-2 border-zinc-900 editorial-text text-xl italic">Keine Strategie-Impulse gefunden.</div>
+                <div className="text-center py-20 text-zinc-600 bg-paper border-y border-zinc-300 editorial-text text-xl">Keine Impulse gefunden.</div>
               ) : (
                 <div className="grid gap-6">
                   {filteredStrategies.map((step, idx) => (
-                    <div key={idx} className="bg-white border-t-2 border-zinc-900 p-6 md:p-8 hover:bg-zinc-50 transition-colors first:border-t-0">
-                       <div className="flex flex-wrap items-center gap-3 mb-4 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                    <div key={idx} className="bg-paper border-t border-zinc-300 p-6 md:p-8 hover:bg-zinc-50 transition-colors first:border-t-0">
+                       <div className="flex flex-wrap items-center gap-3 mb-4 text-xs font-bold text-zinc-500">
                           <span className="flex items-center gap-1.5">
                             <FileText className="w-3.5 h-3.5" />
                             Generiert am {new Date(step.date).toLocaleDateString('de-DE')}
@@ -451,41 +436,46 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                 <div className="animate-in fade-in slide-in-from-bottom-4">
                   <button 
                     onClick={() => setSelectedReportId(null)}
-                    className="mb-8 text-sm font-bold uppercase tracking-widest text-zinc-500 hover:text-zinc-900 transition-colors flex items-center gap-2"
+                    className="mb-8 text-sm font-bold text-zinc-500 hover:text-zinc-900 transition-colors flex items-center gap-2"
                   >
                     ← Zurück zur Übersicht
                   </button>
                   <Newsletter 
                     report={reports.find(r => r.id === selectedReportId)!} 
+                    experts={experts}
+                    highlights={highlights}
                     onSaveHighlight={onSaveHighlight} 
                   />
                 </div>
               ) : filteredReports.length === 0 ? (
-                <div className="text-center py-20 text-zinc-600 bg-white border-y-2 border-zinc-900 editorial-text text-xl italic">Keine Berichte gefunden.</div>
+                <div className="text-center py-20 text-zinc-600 bg-paper border-y border-zinc-300 editorial-text text-xl">Keine Berichte gefunden.</div>
               ) : (
                 <div className="grid gap-6">
                   {filteredReports.map((report) => (
                     <div 
                       key={report.id} 
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setSelectedReportId(report.id)}
-                      className="bg-white border-2 border-zinc-900 p-6 md:p-8 hover:bg-zinc-50 transition-colors cursor-pointer group"
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedReportId(report.id); } }}
+                      className="bg-paper border border-zinc-500 p-6 md:p-8 hover:bg-zinc-50 transition-colors cursor-pointer group"
                     >
-                       <div className="flex flex-wrap items-center gap-3 mb-4 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                       <div className="flex flex-wrap items-center gap-3 mb-4 text-xs font-bold text-zinc-500">
                           <span className="flex items-center gap-1.5">
                             <FileText className="w-3.5 h-3.5" />
                             Erstellt am {new Date(report.createdAt).toLocaleDateString('de-DE')}
                           </span>
                           <RelativeTimeBadge dateStr={report.createdAt} />
                        </div>
-                       <h3 className="text-2xl md:text-3xl font-black text-zinc-900 mb-4 editorial-headline leading-tight tracking-tight group-hover:text-zinc-600 transition-colors">
+                       <h3 className="text-2xl md:text-3xl font-bold text-zinc-900 mb-4 editorial-headline leading-tight group-hover:text-zinc-600 transition-colors">
                          {report.title}
                        </h3>
                        <p className="editorial-text text-zinc-600 leading-relaxed text-lg line-clamp-3">
                          {report.intro}
                        </p>
-                       <div className="mt-6 pt-4 border-t border-zinc-100 flex items-center gap-4 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                         <span>{report.items.length} Insights</span>
-                         <span>{report.actionSteps.length} Strategien</span>
+                       <div className="mt-6 pt-4 border-t border-zinc-100 flex items-center gap-4 text-xs font-bold text-zinc-500">
+                         <span>{report.items.length} Meldungen</span>
+                         <span>{report.actionSteps.length} Impulse</span>
                        </div>
                     </div>
                   ))}
@@ -495,16 +485,16 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
         ) : (
            <>
               {filteredHighlights.length === 0 ? (
-                <div className="text-center py-20 text-zinc-600 bg-white border-y-2 border-zinc-900 editorial-text text-xl italic">Keine Markierungen gefunden. Markiere Text in einem Report, um ihn hier zu speichern.</div>
+                <div className="text-center py-20 text-zinc-600 bg-paper border-y border-zinc-300 editorial-text text-xl">Keine Markierungen gefunden. Klicke in einem Bericht bei einer Meldung auf „Markieren“, um sie hier zu speichern.</div>
               ) : (
                 <div className="grid gap-8">
                   {filteredHighlights.map((highlight) => (
-                    <div key={highlight.id} className="bg-white p-6 md:p-8 border-t-2 border-zinc-900 hover:bg-zinc-50 transition-all first:border-t-0">
+                    <div key={highlight.id} className="bg-paper p-6 md:p-8 border-t border-zinc-300 hover:bg-zinc-50 transition-all first:border-t-0">
                        <div className="flex flex-col md:flex-row md:justify-between md:items-start mb-6 gap-4">
                           <div className="flex flex-wrap items-center gap-3">
-                             <span className="font-bold text-zinc-900 text-xs uppercase tracking-widest border-b-2 border-zinc-900 pb-1">{highlight.expertName}</span>
-                             <span className="text-zinc-300 hidden md:inline">•</span>
-                             <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-1.5">
+                             <span className="font-bold text-zinc-900 text-xs ">{highlight.expertName}</span>
+                             <span className="text-zinc-500 hidden md:inline">•</span>
+                             <span className="text-xs font-bold text-zinc-500 flex items-center gap-1.5">
                                 <Bookmark className="w-3.5 h-3.5" />
                                 Markiert am {new Date(highlight.highlightDate).toLocaleDateString('de-DE')}
                              </span>
@@ -514,18 +504,18 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ reports, experts, 
                             href={highlight.sourceUrl} 
                             target="_blank" 
                             rel="noopener noreferrer"
-                            className="text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 bg-zinc-100 text-zinc-700 border border-zinc-200 hover:bg-zinc-200 transition-colors flex items-center gap-1.5"
+                            className="text-xs font-bold px-3 py-1.5 bg-zinc-100 text-zinc-700 border border-zinc-200 hover:bg-zinc-200 transition-colors flex items-center gap-1.5"
                           >
                             <ExternalLink className="w-3 h-3" />
                             {highlight.sourceName}
                           </a>
                        </div>
                        
-                       <blockquote className="editorial-text text-2xl md:text-3xl text-zinc-900 leading-relaxed border-l-4 border-zinc-900 pl-6 py-2 ml-2 italic">
+                       <blockquote className="editorial-text text-xl text-zinc-900 leading-relaxed">
                          {highlight.text}
                        </blockquote>
                        
-                       <div className="mt-8 pt-4 border-t border-zinc-100 text-[10px] font-bold text-zinc-400 uppercase tracking-widest flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                       <div className="mt-8 pt-4 border-t border-zinc-100 text-xs font-bold text-zinc-500 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                           <span className="flex items-center gap-1.5"><Calendar className="w-3 h-3" /> Ursprüngliches Datum der Quelle: <span className="text-zinc-900">{new Date(highlight.sourceDate).toLocaleDateString('de-DE')}</span></span>
                           <RelativeTimeBadge dateStr={highlight.sourceDate} />
                        </div>
